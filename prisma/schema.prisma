@@ -778,6 +778,12 @@ model MaterialOrder {
   status                    MaterialOrderStatus
   /// Sum of the lines, in the currency's smallest unit (> 0, a CHECK).
   total                     BigInt
+  /// Prepared on credit by a manager (29): the debit may take Unassigned
+  /// below zero.
+  onCredit                  Boolean                   @default(false)
+  /// The debt the debit created (29), > 0; null before the debit, for an
+  /// ordinary order, or when the money was there by then.
+  creditAmount              BigInt?
   createdById               String                    @db.Uuid
   validatedById             String?                   @db.Uuid
   validatedAt               DateTime?
@@ -889,6 +895,8 @@ enum GoalMovementReason {
   /// A paid order was cancelled: the goal gives back to Unassigned the
   /// shortfall it had covered (11b).
   ORDER_CANCELLATION
+  /// A deposit to another goal repaid the debt on Unassigned first (29).
+  DEBT_REPAYMENT
 }
 
 /// Money moved from one goal to another of the same account. Not an operation:
@@ -983,6 +991,12 @@ model Operation {
   /// CORRECTION always carry it and a reason, and no other type carry it.
   correctedOperationId String?            @db.Uuid
   reason               String?            @db.VarChar(500)
+  /// The part of a DEPOSIT that repaid the debt on Unassigned (29), > 0;
+  /// null when it repaid nothing.
+  debtRepaid           BigInt?
+  /// The debt a CORRECTION of a repaying deposit brought back (29, F-112):
+  /// how much further below zero it took Unassigned, > 0; null otherwise.
+  debtRestored         BigInt?
   /// The notebook's last entry for a CARRY_OVER (30), never in the future;
   /// `createdAt` stays the real entry time. Null for every other type.
   notebookDate         DateTime?          @db.Date

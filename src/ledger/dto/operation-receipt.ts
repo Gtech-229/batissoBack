@@ -143,6 +143,15 @@ export class OperationReceipt {
   notebookDate: string | null;
 
   @ApiProperty({
+    description:
+      'Pour un dépôt, la part qui a remboursé la dette d’un achat à crédit (29), en texte ; `null` sinon',
+    example: null,
+    nullable: true,
+    type: String,
+  })
+  debtRepaid: string | null;
+
+  @ApiProperty({
     description: 'Date et heure du serveur',
     example: '2026-10-20T10:00:00.000Z',
   })
@@ -205,6 +214,8 @@ export function toOperationReceipt(
     correctedReference: operation.correctedOperation?.reference ?? null,
     // A date column: Prisma gives UTC midnight, written back as the day.
     notebookDate: operation.notebookDate?.toISOString().slice(0, 10) ?? null,
+    debtRepaid:
+      operation.debtRepaid === null ? null : formatAmount(operation.debtRepaid),
     createdAt: operation.createdAt,
   };
 }

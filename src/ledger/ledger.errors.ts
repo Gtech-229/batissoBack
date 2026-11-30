@@ -105,7 +105,8 @@ export function correctionExceedsDeposit(
 }
 
 /**
- * The deposit's goal and Unassigned together hold less than the correction
+ * The deposit's goal and Unassigned together hold less than the correction,
+ * counting the debt the deposit repaid (29) that may come back
  * (user decision 2026-10-27): the message gives what can be taken back.
  */
 export function insufficientBalanceForCorrection(
@@ -113,7 +114,7 @@ export function insufficientBalanceForCorrection(
   currencyCode: string,
 ): ConflictException {
   return new ConflictException({
-    message: `Le compte ne contient que ${available} ${currencyCode} dans l’objectif du dépôt et « Non affecté » : le client peut y remettre de l’argent depuis ses autres objectifs`,
+    message: `Le compte ne contient que ${available} ${currencyCode} dans l’objectif du dépôt et « Non affecté », dette remboursée par ce dépôt comprise : le client peut y remettre de l’argent depuis ses autres objectifs`,
     error: 'INSUFFICIENT_BALANCE',
   });
 }

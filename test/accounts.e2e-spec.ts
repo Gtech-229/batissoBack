@@ -99,6 +99,7 @@ describe('Customer accounts (e2e)', () => {
           termsAcceptedAt: expect.any(String),
           closedAt: null,
           closedBy: null,
+          amountOwed: '0',
           goals: [
             {
               id: expect.any(String),

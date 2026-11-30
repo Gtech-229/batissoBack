@@ -137,6 +137,7 @@ describe('Cash deposits (e2e)', () => {
           reason: null,
           correctedReference: null,
           notebookDate: null,
+          debtRepaid: null,
           createdAt: expect.any(String),
         });
         // Never the key or the device in a receipt.

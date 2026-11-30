@@ -149,6 +149,7 @@ describe('Notebook carry-over (e2e)', () => {
         reason: null,
         correctedReference: null,
         notebookDate: '2026-11-05',
+        debtRepaid: null,
         createdAt: expect.any(String),
       });
       // The real entry time, not the notebook's day.

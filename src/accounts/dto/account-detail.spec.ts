@@ -1,5 +1,6 @@
 import type { Article, User } from '../../generated/prisma/client.js';
 import {
+  amountOwedOf,
   closedByOf,
   closedReasonFor,
   reasonFor,
@@ -96,6 +97,21 @@ describe('reasonFor (F-43)', () => {
 
   it('never gives it to the account’s own customer, even as staff', () => {
     expect(reasonFor(suspended, '1')).toBeNull();
+  });
+});
+
+describe('amountOwedOf (29)', () => {
+  const goals = (unassigned: bigint) => [
+    { isSystem: true, balance: unassigned },
+    { isSystem: false, balance: 50000n },
+  ];
+
+  it('is the Unassigned goal below zero, as a positive amount', () => {
+    expect(amountOwedOf(goals(-20000n))).toBe(20000n);
+  });
+
+  it.each([0n, 15000n])('is 0 when Unassigned holds %s', (balance) => {
+    expect(amountOwedOf(goals(balance))).toBe(0n);
   });
 });
 

@@ -81,6 +81,8 @@ export interface CustomerOrderEvent {
   reference: string;
   total: bigint;
   currencyCode: string;
+  /** A credit order's estimated debt (29), for the "to confirm" notice. */
+  owed?: bigint | null;
 }
 
 /** A step of a dispute (12), as its notifications name it. */
@@ -142,6 +144,8 @@ export interface PurchaseEvent {
   total: bigint;
   currencyCode: string;
   balanceAfter: bigint;
+  /** What the customer owes after the debit (29): 0 without debt. */
+  owed: bigint;
 }
 
 /** The kind of a failure, short enough for `lastError`: never its text. */
@@ -183,6 +187,7 @@ export class NotificationsService {
       accountNumber: operation.account.number,
       balanceAfter: operation.balanceAfter,
       reference: operation.reference,
+      repaid: operation.debtRepaid,
     });
     return this.writeRows(
       tx,

@@ -95,17 +95,22 @@ export class OrdersController {
    * @access Store seller or manager (mobile session)
    * @param storeId the store
    * @param accountId the customer's account
-   * @body PrepareOrderDto (goalId?, lines [{ articleId, quantity }])
-   * @returns 201 OrderView; 404 account, goal or article; 409 STORE_CLOSED, OWN_ACCOUNT, GOAL_CLOSED, ARTICLE_UNAVAILABLE or INSUFFICIENT_BALANCE
+   * @body PrepareOrderDto (goalId?, lines [{ articleId, quantity }], onCredit?)
+   * @returns 201 OrderView; 403 CREDIT_MANAGER_ONLY; 404 account, goal or article; 409 STORE_CLOSED, OWN_ACCOUNT, GOAL_CLOSED, ARTICLE_UNAVAILABLE or INSUFFICIENT_BALANCE
    */
   @Post('accounts/:accountId/orders')
   @ApiOperation({
     summary: 'Préparer un bon de sortie',
     description:
-      'Le prix du jour, le nom et l’unité de chaque article sont figés sur sa ligne. Le total ne doit pas dépasser ce que contiennent l’objectif choisi (par défaut « Non affecté ») et « Non affecté » ensemble ; rien n’est réservé. Au-delà du seuil de validation de la quincaillerie, le bon d’un vendeur attend la validation du gérant (`AWAITING_VALIDATION`) ; un bon préparé par le gérant est validé par lui. Sinon il attend la confirmation du client (`AWAITING_CUSTOMER`). Aucun argent ne bouge avant cette confirmation. Impossible sur son propre compte ou dans une quincaillerie fermée.',
+      'Le prix du jour, le nom et l’unité de chaque article sont figés sur sa ligne. Le total ne doit pas dépasser ce que contiennent l’objectif choisi (par défaut « Non affecté ») et « Non affecté » au-dessus de zéro (une dette ne compte jamais) ; rien n’est réservé. Achat à crédit (`onCredit: true`, gérant seulement) : le total peut dépasser ce que le client a ; au débit, « Non affecté » passe en dessous de zéro et le client doit la différence (`creditAmount`, estimé tant que le bon attend). Le client en est prévenu avant de confirmer. Au-delà du seuil de validation de la quincaillerie, le bon d’un vendeur attend la validation du gérant (`AWAITING_VALIDATION`) ; un bon préparé par le gérant est validé par lui. Sinon il attend la confirmation du client (`AWAITING_CUSTOMER`). Aucun argent ne bouge avant cette confirmation. Impossible sur son propre compte ou dans une quincaillerie fermée.',
   })
   @ApiParam({ name: 'accountId', description: 'Identifiant du compte' })
   @ApiCreatedResponse({ description: 'Bon préparé', type: OrderView })
+  @ApiForbiddenResponse({
+    description:
+      'Membre sans rôle de vendeur ou de gérant (`STORE_ROLE_REQUIRED`) ; achat à crédit demandé par un vendeur (`CREDIT_MANAGER_ONLY`)',
+    type: ErrorResponse,
+  })
   @ApiBadRequestResponse({
     description:
       'Identifiant de quincaillerie ou de compte invalide ; lignes, quantités ou objectif invalides (`details`)',

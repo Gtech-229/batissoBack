@@ -143,6 +143,34 @@ describe('carryOverMessage', () => {
   });
 });
 
+describe('orderAwaitingCustomerMessage', () => {
+  const order = {
+    reference: 'B-00042',
+    total: 250000n,
+    currencyCode: 'XOF',
+    storeName: 'Quincaillerie du Carrefour',
+  };
+
+  it('asks for the confirmation of an ordinary order', () => {
+    expect(orderAwaitingCustomerMessage(order)).toEqual({
+      title: 'Bon à confirmer',
+      body: 'Le bon B-00042 de 250 000 XOF chez Quincaillerie du Carrefour attend votre confirmation. Rien n’est débité avant.',
+    });
+  });
+
+  it('names the estimated debt of a credit order (29)', () => {
+    expect(orderAwaitingCustomerMessage({ ...order, owed: 100000n }).body).toBe(
+      'Le bon B-00042 de 250 000 XOF chez Quincaillerie du Carrefour attend votre confirmation. Achat à crédit : environ 100 000 XOF resteront à rembourser. Rien n’est débité avant.',
+    );
+  });
+
+  it('says nothing of credit when nothing will be owed', () => {
+    expect(
+      orderAwaitingCustomerMessage({ ...order, owed: null }).body,
+    ).not.toMatch(/crédit/);
+  });
+});
+
 describe('depositMessage', () => {
   const message = depositMessage({
     amount: 5000n,
@@ -169,6 +197,22 @@ describe('depositMessage', () => {
   it('fits the database columns', () => {
     expect(message.title.length).toBeLessThanOrEqual(100);
     expect(message.body.length).toBeLessThanOrEqual(500);
+  });
+
+  it('names the part that repaid a debt (29)', () => {
+    expect(
+      depositMessage({
+        amount: 5000n,
+        currencyCode: 'XOF',
+        storeName: 'Quincaillerie du Carrefour',
+        accountNumber: 'C-000123',
+        balanceAfter: -45000n,
+        reference: 'D-00482',
+        repaid: 5000n,
+      }).body,
+    ).toBe(
+      'Dépôt de 5 000 XOF reçu par Quincaillerie du Carrefour sur votre compte C-000123. Dont 5 000 XOF pour rembourser votre dette. Nouveau solde : -45 000 XOF. Réf. D-00482.',
+    );
   });
 });
 
@@ -255,6 +299,23 @@ describe('purchaseMessage', () => {
     });
     // Project rule: money is never said to be "sécurisé" or "garanti".
     expect(message.body).not.toMatch(/sécuris|garanti/);
+  });
+
+  it('says what is owed after a credit order (29)', () => {
+    const message = purchaseMessage({
+      total: 100000n,
+      currencyCode: 'XOF',
+      orderReference: 'B-00042',
+      storeName: 'Quincaillerie du Carrefour',
+      accountNumber: 'C-000123',
+      balanceAfter: -50000n,
+      reference: 'A-00007',
+      owed: 50000n,
+    });
+
+    expect(message.body).toBe(
+      'Achat de 100 000 XOF (bon B-00042) chez Quincaillerie du Carrefour sur votre compte C-000123. Nouveau solde : -50 000 XOF. Vous devez maintenant 50 000 XOF à Quincaillerie du Carrefour. Réf. A-00007.',
+    );
   });
 });
 

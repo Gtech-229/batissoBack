@@ -18,6 +18,7 @@ import {
   OperationDirection,
   OperationStatus,
   OperationType,
+  GoalMovementReason,
   GoalStatus,
   Prisma,
 } from '../generated/prisma/client.js';
@@ -50,6 +51,7 @@ import {
   formatDepositReference,
 } from './operation-reference.js';
 import { nextGoalState } from '../goals/goal-state.js';
+import { debtOf } from '../orders/order-credit.js';
 import { goalClosed, goalNotFound } from '../goals/goals.errors.js';
 
 export interface DepositResult {
@@ -193,6 +195,15 @@ export class LedgerService {
           // The chosen goal of this account, or the Unassigned goal. Read
           // under the account lock: goal balances only change under it.
           const goal = await this.depositGoal(tx, accountId, request.goalId);
+          // A debt on Unassigned (29) is repaid first, whatever goal the
+          // deposit is for.
+          const unassigned = goal.isSystem
+            ? goal
+            : await tx.goal.findFirstOrThrow({
+                where: { accountId, isSystem: true },
+              });
+          const owedBefore = debtOf(unassigned.balance);
+          const repaid = amount < owedBefore ? amount : owedBefore;
           const [{ value }] = await tx.$queryRaw<{ value: bigint }[]>`
           SELECT nextval('operation_reference_deposit_seq') AS value
         `;
@@ -212,6 +223,8 @@ export class LedgerService {
               // The cash is in hand: confirmed at once.
               status: OperationStatus.CONFIRMED,
               channel: OperationChannel.CASH,
+              // Stored: the receipt keeps it when balances move later.
+              debtRepaid: repaid > 0n ? repaid : null,
               authorId: actor.userId,
               idempotencyKey,
               device: actor.deviceId,
@@ -222,8 +235,10 @@ export class LedgerService {
             where: { id: accountId },
             data: { balance: balanceAfter },
           });
-          // The goal gains the amount; crossing its target makes it REACHED.
-          const goalBalance = goal.balance + amount;
+          // The goal gains the amount, less what repaid the debt; crossing
+          // its target makes it REACHED. Unassigned itself simply rises.
+          const goalBalance =
+            goal.balance + amount - (goal.isSystem ? 0n : repaid);
           const state = nextGoalState(goal, goalBalance);
           await tx.goal.update({
             where: { id: goal.id },
@@ -233,6 +248,24 @@ export class LedgerService {
               reachedAt: state.reachedAt,
             },
           });
+          // Another goal's deposit: the repaid part goes on to Unassigned.
+          if (!goal.isSystem && repaid > 0n) {
+            await tx.goalMovement.create({
+              data: {
+                accountId,
+                sourceGoalId: goal.id,
+                targetGoalId: unassigned.id,
+                amount: repaid,
+                reason: GoalMovementReason.DEBT_REPAYMENT,
+                authorId: actor.userId,
+                device: actor.deviceId,
+              },
+            });
+            await tx.goal.update({
+              where: { id: unassigned.id },
+              data: { balance: { increment: repaid } },
+            });
+          }
           // In this transaction: the deposit and its notifications commit, or
           // roll back, together.
           const notificationIds = await this.notifications.recordDeposit(

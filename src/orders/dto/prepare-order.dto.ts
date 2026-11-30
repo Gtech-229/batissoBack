@@ -4,8 +4,10 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsInt,
   IsObject,
+  IsOptional,
   IsUUID,
   Max,
   Min,
@@ -63,4 +65,13 @@ export class PrepareOrderDto {
   @ValidateNested({ each: true, message: LINE_MESSAGE })
   @Type(() => OrderLineInput)
   lines: OrderLineInput[];
+
+  @ApiPropertyOptional({
+    description:
+      'Achat à crédit (29), gérant seulement : le bon peut dépasser ce que le client a ; au débit, « Non affecté » passe en dessous de zéro et le client doit la différence. Par défaut `false`',
+    example: false,
+  })
+  @IsOptional()
+  @IsBoolean({ message: 'onCredit doit valoir true ou false' })
+  onCredit?: boolean;
 }

@@ -21,7 +21,8 @@ export function materialEquivalence(
     throw new Error('A price must be positive');
   }
   return {
-    quantity: balance / price,
+    // A debt (29) buys nothing: never a negative quantity (F-110).
+    quantity: (balance > 0n ? balance : 0n) / price,
     targetQuantity: target === null ? null : target / price,
   };
 }

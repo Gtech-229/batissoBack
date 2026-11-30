@@ -18,6 +18,7 @@ import { formatPurchaseReference } from '../ledger/operation-reference.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { lockStoreNotClosed } from '../store-access/verified-store.js';
+import { debtIncrease, debtOf, spendable } from './order-credit.js';
 import { orderShortfall } from './order-shortfall.js';
 import {
   insufficientBalance,
@@ -137,16 +138,20 @@ export class OrderConfirmationService {
             : await tx.goal.findFirstOrThrow({
                 where: { accountId: request.accountId, isSystem: true },
               });
-          const available = goal.isSystem
-            ? goal.balance
-            : goal.balance + unassigned.balance;
-          if (order.total > available) {
+          // A debt on Unassigned never counts as money to spend (29).
+          const available = spendable(goal, unassigned.balance);
+          // A credit order (29) is debited in full: Unassigned pays what the
+          // goal does not hold, going below zero when it holds less.
+          if (!order.onCredit && order.total > available) {
             throw insufficientBalance(
               formatAmount(order.total),
               formatAmount(available),
               account.currencyCode,
             );
           }
+
+          // The debt this debit creates (29), read before Unassigned moves.
+          const created = debtIncrease(order.total, goal, unassigned.balance);
 
           // The goal holds less than the total: Unassigned pays the rest, moved
           // into the goal first so the debit is one operation on one goal.
@@ -228,6 +233,8 @@ export class OrderConfirmationService {
               operationId: operation.id,
               confirmedAt: now,
               confirmedVia: request.channel,
+              // Stored: the history keeps it when balances move later.
+              creditAmount: created > 0n ? created : null,
             },
           });
           if (count === 0) {
@@ -259,6 +266,10 @@ export class OrderConfirmationService {
             total: order.total,
             currencyCode: account.currencyCode,
             balanceAfter,
+            // What the customer owes once it is debited (29).
+            owed: debtOf(
+              unassigned.balance - (goal.isSystem ? order.total : shortfall),
+            ),
           });
           return { replayed: false, toNotify };
         },

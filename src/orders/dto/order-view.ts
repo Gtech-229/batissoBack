@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { formatAmount } from '../../common/money.js';
+import { debtIncrease } from '../order-credit.js';
 import {
   MaterialOrderStatus,
   OrderConfirmationChannel,
@@ -86,6 +87,22 @@ export class OrderFields {
 
   @ApiProperty({ description: 'Devise (ISO 4217)', example: 'XOF' })
   currencyCode: string;
+
+  @ApiProperty({
+    description:
+      'Achat à crédit accordé par le gérant (29) : le débit peut faire passer « Non affecté » en dessous de zéro',
+    example: false,
+  })
+  onCredit: boolean;
+
+  @ApiProperty({
+    description:
+      'Pour un achat à crédit, ce qui restera dû : une estimation tant que le bon attend (selon les soldes du moment), puis la dette créée par le débit ; `null` sans dette ou pour un achat ordinaire',
+    example: null,
+    nullable: true,
+    type: String,
+  })
+  creditAmount: string | null;
 
   @ApiProperty({ description: 'Lignes du bon', type: [OrderLineView] })
   lines: OrderLineView[];
@@ -271,10 +288,27 @@ export const ORDER_LINES_ORDER = {
   orderBy: { id: 'asc' },
 } satisfies Prisma.MaterialOrder$linesArgs;
 
+/**
+ * The account fields an order view shows, with the Unassigned goal's balance:
+ * the credit estimate (29) reads it.
+ */
+export const ORDER_ACCOUNT_SELECT = {
+  select: {
+    number: true,
+    currencyCode: true,
+    goals: { where: { isSystem: true }, select: { balance: true } },
+  },
+} satisfies Prisma.AccountDefaultArgs;
+
+/** The paying goal, with what the credit estimate (29) reads. */
+export const ORDER_GOAL_SELECT = {
+  select: { id: true, label: true, balance: true, isSystem: true },
+} satisfies Prisma.GoalDefaultArgs;
+
 /** What `toOrderView` needs. */
 export const ORDER_INCLUDE = {
-  account: { select: { number: true, currencyCode: true } },
-  goal: { select: { id: true, label: true } },
+  account: ORDER_ACCOUNT_SELECT,
+  goal: ORDER_GOAL_SELECT,
   lines: ORDER_LINES_ORDER,
   operation: { select: { reference: true } },
   recreditOperation: { select: { reference: true } },
@@ -286,8 +320,10 @@ export const ORDER_INCLUDE = {
 } satisfies Prisma.MaterialOrderInclude;
 
 export type OrderWithFields = MaterialOrder & {
-  account: Pick<Account, 'number' | 'currencyCode'>;
-  goal: Pick<Goal, 'id' | 'label'>;
+  account: Pick<Account, 'number' | 'currencyCode'> & {
+    goals: Pick<Goal, 'balance'>[];
+  };
+  goal: Pick<Goal, 'id' | 'label' | 'balance' | 'isSystem'>;
   lines: MaterialOrderLine[];
   operation: { reference: string } | null;
   recreditOperation: { reference: string } | null;
@@ -312,6 +348,28 @@ function toLineView(line: MaterialOrderLine): OrderLineView {
   };
 }
 
+/** The statuses in which an order has not been debited yet. */
+const NOT_DEBITED: MaterialOrderStatus[] = [
+  MaterialOrderStatus.AWAITING_VALIDATION,
+  MaterialOrderStatus.AWAITING_CUSTOMER,
+];
+
+/**
+ * A credit order's debt (29): estimated from today's balances while it waits,
+ * then what its debit stored; null for an ordinary order or without debt.
+ */
+export function creditAmountOf(order: OrderWithFields): bigint | null {
+  if (!order.onCredit) {
+    return null;
+  }
+  if (!NOT_DEBITED.includes(order.status)) {
+    return order.creditAmount;
+  }
+  const unassigned = order.account.goals[0]?.balance ?? 0n;
+  const estimate = debtIncrease(order.total, order.goal, unassigned);
+  return estimate > 0n ? estimate : null;
+}
+
 /** Money as strings; no staff identity (shared with the customer view). */
 export function toOrderFields(
   order: OrderWithFields,
@@ -325,6 +383,8 @@ export function toOrderFields(
     goal: { id: order.goal.id, label: order.goal.label },
     total: formatAmount(order.total),
     currencyCode: order.account.currencyCode,
+    onCredit: order.onCredit,
+    creditAmount: formatNullableAmount(creditAmountOf(order)),
     lines: order.lines.map(toLineView),
     validatedAt: order.validatedAt,
     refusalReason: order.refusalReason,
@@ -342,6 +402,10 @@ export function toOrderFields(
     cancellationRequestReason: order.cancellationRequestReason,
     createdAt: order.createdAt,
   };
+}
+
+function formatNullableAmount(value: bigint | null): string | null {
+  return value === null ? null : formatAmount(value);
 }
 
 /** Names only: never a phone, a PIN, or other account data of the staff. */

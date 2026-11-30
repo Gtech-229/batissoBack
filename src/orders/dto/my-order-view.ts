@@ -1,6 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
 import type { HardwareStore, Prisma } from '../../generated/prisma/client.js';
 import {
+  ORDER_ACCOUNT_SELECT,
+  ORDER_GOAL_SELECT,
   ORDER_LINES_ORDER,
   OrderFields,
   toOrderFields,
@@ -29,8 +31,8 @@ export class MyOrderView extends OrderFields {
 
 /** What `toMyOrderView` needs: never the staff who did each step. */
 export const MY_ORDER_INCLUDE = {
-  account: { select: { number: true, currencyCode: true } },
-  goal: { select: { id: true, label: true } },
+  account: ORDER_ACCOUNT_SELECT,
+  goal: ORDER_GOAL_SELECT,
   lines: ORDER_LINES_ORDER,
   operation: { select: { reference: true } },
   recreditOperation: { select: { reference: true } },

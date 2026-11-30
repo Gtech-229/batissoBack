@@ -162,6 +162,8 @@ describe('Preparing material orders (e2e)', () => {
         goal: { id: unassignedId, label: 'Non affecté' },
         total: '70000',
         currencyCode: 'XOF',
+        onCredit: false,
+        creditAmount: null,
         lines: [
           {
             articleId: cementId,

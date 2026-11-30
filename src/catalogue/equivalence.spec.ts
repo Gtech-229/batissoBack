@@ -22,6 +22,13 @@ describe('materialEquivalence', () => {
     });
   });
 
+  it('gives 0 units for a negative balance: a debt buys nothing (29, F-110)', () => {
+    expect(materialEquivalence(-20000n, 500000n, 5000n)).toEqual({
+      quantity: 0n,
+      targetQuantity: 100n,
+    });
+  });
+
   it('gives no target quantity without a target', () => {
     expect(materialEquivalence(10000n, null, 5000n)).toEqual({
       quantity: 2n,
