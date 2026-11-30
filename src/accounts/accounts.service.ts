@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { ValidationErrorDetail } from '../common/errors/error-response.js';
 import { escapeLike } from '../common/like.js';
+import { formatAmount } from '../common/money.js';
 import {
   paginated,
   toSkipTake,
@@ -8,6 +9,7 @@ import {
   ONE_SNAPSHOT,
 } from '../common/pagination.js';
 import { isPhoneCountry, normalizePhone } from '../common/phone.js';
+import { debtOf } from '../orders/order-credit.js';
 import {
   AccountStatus,
   ActivityAction,
@@ -33,6 +35,7 @@ import {
 import { formatAccountNumber } from './account-number.js';
 import {
   accountClosed,
+  accountInDebt,
   accountExists,
   accountNotEmpty,
   accountNotFound,
@@ -315,9 +318,10 @@ export class AccountsService {
         customerId: string;
         number: string;
         balance: bigint;
+        currencyCode: string;
         status: AccountStatus;
       }[]
-    >`SELECT "customerId", "number", "balance", "status" FROM "accounts"
+    >`SELECT "customerId", "number", "balance", "currencyCode", "status" FROM "accounts"
       WHERE "id" = ${data.accountId}::uuid AND "storeId" = ${data.storeId}::uuid
       FOR UPDATE`;
     if (!account) {
@@ -328,6 +332,15 @@ export class AccountsService {
     }
     if (account.status === AccountStatus.SUSPENDED) {
       throw suspendedAccountNotClosable();
+    }
+    // A debt (29) first: the balance may be zero while Unassigned owes.
+    const unassigned = await tx.goal.findFirstOrThrow({
+      where: { accountId: data.accountId, isSystem: true },
+      select: { balance: true },
+    });
+    const owed = debtOf(unassigned.balance);
+    if (owed > 0n) {
+      throw accountInDebt(formatAmount(owed), account.currencyCode);
     }
     if (account.balance !== 0n) {
       throw accountNotEmpty();

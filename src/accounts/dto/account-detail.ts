@@ -240,6 +240,13 @@ export class AccountDetail {
   closedBy: ClosedBy | null;
 
   @ApiProperty({
+    description:
+      'Ce que le client doit à la quincaillerie après un achat à crédit (29), en unités de la devise, en texte : « Non affecté » en dessous de zéro ; `"0"` sans dette',
+    example: '0',
+  })
+  amountOwed: string;
+
+  @ApiProperty({
     description: 'Objectifs, « Non affecté » en premier',
     type: [GoalView],
   })
@@ -292,6 +299,19 @@ export class AccountDetail {
 
 /** Who closed an account (28): its customer, or the store's manager. */
 export type ClosedBy = 'CUSTOMER' | 'STORE';
+
+/**
+ * The debt (29): Unassigned below zero, as a positive amount; 0 without debt.
+ * Only Unassigned can go below zero, through a credit order.
+ */
+export function amountOwedOf(
+  goals: Pick<Goal, 'isSystem' | 'balance'>[],
+): bigint {
+  const unassigned = goals.find((goal) => goal.isSystem);
+  return unassigned !== undefined && unassigned.balance < 0n
+    ? -unassigned.balance
+    : 0n;
+}
 
 /** Derived from `closedById`: null while the account is not closed. */
 export function closedByOf(
@@ -447,6 +467,7 @@ export function toAccountFields(
     termsAcceptedAt: account.termsAcceptedAt,
     closedAt: account.closedAt,
     closedBy: closedByOf(account),
+    amountOwed: formatAmount(amountOwedOf(account.goals)),
     goals: account.goals.map(toGoalView),
     projects: account.projects.map(toProjectView),
     createdAt: account.createdAt,

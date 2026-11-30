@@ -53,6 +53,17 @@ export function accountClosed(): ConflictException {
   });
 }
 
+/** Closing (28) waits for a credit order's debt (29) to be repaid. */
+export function accountInDebt(
+  owed: string,
+  currencyCode: string,
+): ConflictException {
+  return new ConflictException({
+    message: `Ce compte doit encore ${owed} ${currencyCode} à la quincaillerie : il ne peut pas être fermé avant le remboursement`,
+    error: 'ACCOUNT_IN_DEBT',
+  });
+}
+
 /** Closing (28): only at a zero balance, as cash refunds are not offered. */
 export function accountNotEmpty(): ConflictException {
   return new ConflictException({

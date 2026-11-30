@@ -38,6 +38,7 @@ const operation: OperationWithReceipt = {
   customerConfirmedAt: null,
   correctedOperationId: null,
   reason: null,
+  debtRepaid: null,
   notebookDate: null,
   channel: 'CASH',
   externalReference: null,
@@ -142,6 +143,13 @@ describe('toOperationReceipt', () => {
       correctedReference: null,
       notebookDate: null,
     });
+  });
+
+  it('gives a deposit no repaid debt by default, and the repaid part when set (29)', () => {
+    expect(toOperationReceipt(operation).debtRepaid).toBeNull();
+    expect(
+      toOperationReceipt({ ...operation, debtRepaid: 5000n }).debtRepaid,
+    ).toBe('5000');
   });
 
   it('gives a carry-over its notebook date as a day', () => {

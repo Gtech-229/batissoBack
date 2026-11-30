@@ -31,6 +31,8 @@ import type { CurrentStoreContext } from '../store-access/current-store.js';
 import { lockStoreNotClosed } from '../store-access/verified-store.js';
 import { invalidFields } from '../stores/stores.errors.js';
 import {
+  ORDER_ACCOUNT_SELECT,
+  ORDER_GOAL_SELECT,
   ORDER_INCLUDE,
   toOrderView,
   type OrderView,
@@ -53,11 +55,13 @@ import {
 import type { PrepareOrderDto } from './dto/prepare-order.dto.js';
 import { cancellationRequestRefusal } from './cancellation-request.js';
 import { OrderConfirmationService } from './order-confirmation.service.js';
+import { debtIncrease, spendable } from './order-credit.js';
 import { formatOrderReference } from './order-reference.js';
 import { preparedOrderState } from './order-status.js';
 import { unchangedReason } from './order-unchanged.js';
 import {
   cancellationAlreadyRequested,
+  creditManagerOnly,
   insufficientBalance,
   orderNotFound,
   orderStatusConflict,
@@ -280,6 +284,11 @@ export class OrdersService {
       );
     }
 
+    // Credit is the manager's to grant (29).
+    if (dto.onCredit === true && store.role !== StoreMemberRole.MANAGER) {
+      throw creditManagerOnly();
+    }
+
     const { orderId, toNotify } = await this.prisma.$transaction(async (tx) => {
       // FOR SHARE: a closing waits for this order (a suspended store still
       // serves purchases; a closed one accepts no change).
@@ -320,7 +329,9 @@ export class OrdersService {
         (sum, line) => sum + BigInt(line.quantity) * line.unitPrice,
         0n,
       );
-      if (total > available) {
+      // A credit order (29) may go beyond: its debit takes Unassigned below
+      // zero. Nothing is reserved; the debit checks again under the lock.
+      if (dto.onCredit !== true && total > available) {
         throw insufficientBalance(
           formatAmount(total),
           formatAmount(available),
@@ -343,6 +354,7 @@ export class OrdersService {
           goalId: goal.id,
           status,
           total,
+          onCredit: dto.onCredit === true,
           createdById: actor.userId,
           validatedById: validatedByPreparer ? actor.userId : null,
           validatedAt: validatedByPreparer ? new Date() : null,
@@ -605,10 +617,30 @@ export class OrdersService {
     tx: Tx,
     orderId: string,
   ): Promise<string[]> {
-    return this.notifications.recordOrderAwaitingCustomer(
-      tx,
-      await this.customerOrderEvent(tx, orderId),
+    return this.notifications.recordOrderAwaitingCustomer(tx, {
+      ...(await this.customerOrderEvent(tx, orderId)),
+      owed: await this.creditEstimate(tx, orderId),
+    });
+  }
+
+  /**
+   * A credit order's debt (29) if it were debited now: what the customer is
+   * told it will cost. Null for an ordinary order or without debt.
+   */
+  private async creditEstimate(tx: Tx, orderId: string) {
+    const order = await tx.materialOrder.findUniqueOrThrow({
+      where: { id: orderId },
+      include: { account: ORDER_ACCOUNT_SELECT, goal: ORDER_GOAL_SELECT },
+    });
+    if (!order.onCredit) {
+      return null;
+    }
+    const owed = debtIncrease(
+      order.total,
+      order.goal,
+      order.account.goals[0]?.balance ?? 0n,
     );
+    return owed > 0n ? owed : null;
   }
 
   /** What the order's customer is told about one of its steps. */
@@ -639,7 +671,7 @@ export class OrdersService {
   /**
    * The goal paid first (the chosen goal of this account, 404 when it is not
    * one, 409 when closed; or the Unassigned goal) and what can be spent: that
-   * goal plus Unassigned, which pays the rest.
+   * goal plus what Unassigned holds above zero (a debt never counts, 29).
    */
   private async payingGoal(
     tx: Tx,
@@ -650,7 +682,10 @@ export class OrdersService {
       where: { accountId, isSystem: true },
     });
     if (goalId === undefined || goalId === unassigned.id) {
-      return { goal: unassigned, available: unassigned.balance };
+      return {
+        goal: unassigned,
+        available: spendable(unassigned, unassigned.balance),
+      };
     }
     const goal = await tx.goal.findFirst({ where: { id: goalId, accountId } });
     if (!goal) {
@@ -659,7 +694,7 @@ export class OrdersService {
     if (goal.status === GoalStatus.CLOSED) {
       throw goalClosed();
     }
-    return { goal, available: goal.balance + unassigned.balance };
+    return { goal, available: spendable(goal, unassigned.balance) };
   }
 
   /**

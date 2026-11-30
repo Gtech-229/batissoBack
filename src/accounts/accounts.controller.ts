@@ -197,7 +197,7 @@ export class AccountsController {
    * @param storeId the store
    * @param accountId the account
    * @body StatusReasonDto (reason)
-   * @returns 200 AccountDetail (CLOSED); 404; 409 ACCOUNT_NOT_EMPTY, ORDER_IN_PROGRESS, DISPUTE_IN_PROGRESS, ACCOUNT_SUSPENDED, ACCOUNT_CLOSED, STORE_CLOSED
+   * @returns 200 AccountDetail (CLOSED); 404; 409 ACCOUNT_IN_DEBT, ACCOUNT_NOT_EMPTY, ORDER_IN_PROGRESS, DISPUTE_IN_PROGRESS, ACCOUNT_SUSPENDED, ACCOUNT_CLOSED, STORE_CLOSED
    */
   @Post(':accountId/close')
   @HttpCode(HttpStatus.OK)
@@ -220,7 +220,7 @@ export class AccountsController {
   })
   @ApiConflictResponse({
     description:
-      'Solde non nul (`ACCOUNT_NOT_EMPTY`) ; bon de matériaux en cours (`ORDER_IN_PROGRESS`) ; contestation ouverte (`DISPUTE_IN_PROGRESS`) ; compte suspendu (`ACCOUNT_SUSPENDED`) ; déjà fermé (`ACCOUNT_CLOSED`) ; quincaillerie fermée (`STORE_CLOSED`)',
+      'Dette d’un achat à crédit non remboursée (`ACCOUNT_IN_DEBT`) ; solde non nul (`ACCOUNT_NOT_EMPTY`) ; bon de matériaux en cours (`ORDER_IN_PROGRESS`) ; contestation ouverte (`DISPUTE_IN_PROGRESS`) ; compte suspendu (`ACCOUNT_SUSPENDED`) ; déjà fermé (`ACCOUNT_CLOSED`) ; quincaillerie fermée (`STORE_CLOSED`)',
     type: ErrorResponse,
   })
   close(

@@ -52,6 +52,14 @@ export function insufficientBalance(
   });
 }
 
+/** Only a manager grants credit (29). */
+export function creditManagerOnly(): ForbiddenException {
+  return new ForbiddenException({
+    message: 'Seul le gérant peut accorder un achat à crédit',
+    error: 'CREDIT_MANAGER_ONLY',
+  });
+}
+
 /** The order is not in a status that allows this step: the message gives where it stands. */
 export function orderStatusConflict(
   status: MaterialOrderStatus,

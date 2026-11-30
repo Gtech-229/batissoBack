@@ -578,6 +578,36 @@ back where it came from: the order's goal regains what it paid, Non affecté
 what it covered (all to Non affecté if the goal was closed since). Possible
 even in a closed store; the customer is told in the app, by push, and by SMS.
 
+### Credit orders
+
+The **manager** can let a customer take materials before the money is there:
+prepare the order with `"onCredit": true` (a seller gets 403
+`CREDIT_MANAGER_ONLY`). The order may then go beyond what the customer has; its
+views show `onCredit` and `creditAmount`, an estimate of what will be owed
+while it waits. The customer confirms it as usual (PIN or SMS code); the "Bon à
+confirmer" notice and the code SMS name the estimated amount owed.
+
+At the debit, the order's goal pays what it holds and Non affecté the rest,
+going below zero: that negative Non affecté is the debt (no limit, no
+interest). `creditAmount` then keeps the debt the debit created, and the
+purchase notice says what is now owed. Account views show `amountOwed`. Only
+Non affecté goes below zero; the other goals keep their money, and an ordinary
+order never counts a debt as money to spend.
+
+While the customer owes:
+
+- every deposit repays the debt first, even one meant for another goal (the
+  repaid part moves to Non affecté); the receipt shows `debtRepaid` and the
+  notice says how much repaid the debt;
+- a move into Non affecté, or closing a goal, also repays it; moves out of Non
+  affecté are refused;
+- leaving the store and closing the account are refused (409
+  `ACCOUNT_IN_DEBT`).
+
+Correcting a deposit that repaid a debt brings that debt back, up to what it
+repaid. Cancelling a paid credit order after its debit cancels the debt it
+created.
+
 Once the store's delivery delay has passed since they confirmed (30 days by
 default), a customer whose paid order is still not delivered can ask to cancel
 it: `POST /api/v1/me/accounts/:accountId/orders/:orderId/cancellation-request`

@@ -108,6 +108,7 @@ describe('The customer’s own accounts (e2e)', () => {
         termsAcceptedAt: opened.body.termsAcceptedAt,
         closedAt: null,
         closedBy: null,
+        amountOwed: '0',
         goals: [
           {
             id: expect.any(String),

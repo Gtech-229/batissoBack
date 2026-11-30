@@ -86,7 +86,7 @@ export class CorrectionsController {
   @ApiOperation({
     summary: 'Corriger un dépôt ou un report du carnet',
     description:
-      'Pour un dépôt (D-…) ou un report du solde du carnet (`CARRY_OVER`, K-…) enregistré en trop (erreur de saisie, argent non remis) : une opération de correction (`CORRECTION`, débit, référence R-…) retire le montant du compte, liée à l’opération corrigée, avec le motif, visible par le client. L’opération corrigée elle-même ne change jamais. Au plus ce qui reste à corriger sur elle. La correction garde son canal : `CASH` pour un dépôt, `NOTEBOOK` pour un report, jamais compté dans la clôture de caisse ; un report corrigé en entier peut être remplacé. Le montant est pris dans l’objectif de l’opération corrigée, puis dans « Non affecté » ; si l’objectif est fermé, dans « Non affecté ». Seul le gérant corrige, jamais sur son propre compte ; pas dans une quincaillerie fermée. Le client est prévenu (application, push et SMS).',
+      'Pour un dépôt (D-…) ou un report du solde du carnet (`CARRY_OVER`, K-…) enregistré en trop (erreur de saisie, argent non remis) : une opération de correction (`CORRECTION`, débit, référence R-…) retire le montant du compte, liée à l’opération corrigée, avec le motif, visible par le client. L’opération corrigée elle-même ne change jamais. Au plus ce qui reste à corriger sur elle. La correction garde son canal : `CASH` pour un dépôt, `NOTEBOOK` pour un report, jamais compté dans la clôture de caisse ; un report corrigé en entier peut être remplacé. Le montant est pris dans l’objectif de l’opération corrigée, puis dans « Non affecté » ; si l’objectif est fermé, dans « Non affecté ». Un dépôt qui a remboursé la dette d’un achat à crédit (`debtRepaid`) peut, corrigé, faire revenir cette dette : « Non affecté » repasse en dessous de zéro, au plus de ce que le dépôt a remboursé, toutes ses corrections comprises. Seul le gérant corrige, jamais sur son propre compte ; pas dans une quincaillerie fermée. Le client est prévenu (application, push et SMS).',
   })
   @ApiHeader({
     name: 'Idempotency-Key',
@@ -109,7 +109,7 @@ export class CorrectionsController {
   })
   @ApiConflictResponse({
     description:
-      'Quincaillerie fermée (`STORE_CLOSED`) ; votre propre compte (`OWN_ACCOUNT`) ; l’opération n’est ni un dépôt ni un report du carnet (`NOT_CORRECTABLE`) ; montant au-delà de ce qui reste à corriger (`CORRECTION_EXCEEDS_DEPOSIT`) ; l’objectif de l’opération corrigée et « Non affecté » ne contiennent pas assez (`INSUFFICIENT_BALANCE`) ; clé déjà utilisée pour une autre opération (`IDEMPOTENCY_KEY_REUSED`)',
+      'Quincaillerie fermée (`STORE_CLOSED`) ; votre propre compte (`OWN_ACCOUNT`) ; l’opération n’est ni un dépôt ni un report du carnet (`NOT_CORRECTABLE`) ; montant au-delà de ce qui reste à corriger (`CORRECTION_EXCEEDS_DEPOSIT`) ; l’objectif de l’opération corrigée et « Non affecté », dette remboursée par le dépôt comprise, ne contiennent pas assez (`INSUFFICIENT_BALANCE`) ; clé déjà utilisée pour une autre opération (`IDEMPOTENCY_KEY_REUSED`)',
     type: ErrorResponse,
   })
   async correct(

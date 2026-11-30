@@ -146,6 +146,7 @@ export class CorrectionsService {
               reference: true,
               goalId: true,
               channel: true,
+              debtRepaid: true,
             },
           });
           if (!deposit) {
@@ -192,9 +193,17 @@ export class CorrectionsService {
           });
           const goal =
             depositGoal.status === GoalStatus.CLOSED ? unassigned : depositGoal;
+          // Unassigned gives what it holds above zero, plus what this deposit
+          // repaid of a debt (29) and its earlier corrections have not yet
+          // taken back: the cash never came, so that debt comes back, never
+          // more (F-109).
+          const repaidLeft = (deposit.debtRepaid ?? 0n) - (corrected ?? 0n);
+          const fromUnassigned =
+            (unassigned.balance > 0n ? unassigned.balance : 0n) +
+            (repaidLeft > 0n ? repaidLeft : 0n);
           const available = goal.isSystem
-            ? goal.balance
-            : goal.balance + unassigned.balance;
+            ? fromUnassigned
+            : goal.balance + fromUnassigned;
           if (amount > available) {
             throw insufficientBalanceForCorrection(
               formatAmount(available),

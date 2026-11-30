@@ -19,6 +19,7 @@ import {
   MAX_CODES_PER_ORDER,
   newConfirmationCode,
 } from './confirmation-code.js';
+import { debtIncrease } from './order-credit.js';
 import { OrderConfirmationService } from './order-confirmation.service.js';
 import {
   codeCooldown,
@@ -76,8 +77,11 @@ export class ConfirmationCodesService {
             select: {
               currencyCode: true,
               customer: { select: { phone: true } },
+              // The credit estimate (29) reads Unassigned.
+              goals: { where: { isSystem: true }, select: { balance: true } },
             },
           },
+          goal: { select: { balance: true, isSystem: true } },
           store: { select: { name: true } },
           confirmationCodes: {
             orderBy: { createdAt: 'desc' },
@@ -123,6 +127,14 @@ export class ConfirmationCodesService {
           total: order.total,
           currencyCode: order.account.currencyCode,
           storeName: order.store.name,
+          // What a credit order would leave owed if confirmed now (29).
+          owed: order.onCredit
+            ? debtIncrease(
+                order.total,
+                order.goal,
+                order.account.goals[0]?.balance ?? 0n,
+              )
+            : null,
         }),
         expiresAt,
       };

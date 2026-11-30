@@ -24,12 +24,18 @@ export function depositMessage(deposit: {
   accountNumber: string;
   balanceAfter: bigint;
   reference: string;
+  /** The part that repaid a credit order's debt (29); absent or null if none. */
+  repaid?: bigint | null;
 }): NotificationMessage {
   const money = (value: bigint) =>
     `${groupThousands(value)} ${deposit.currencyCode}`;
+  const repaid =
+    deposit.repaid != null && deposit.repaid > 0n
+      ? ` Dont ${money(deposit.repaid)} pour rembourser votre dette.`
+      : '';
   return {
     title: 'Dépôt reçu',
-    body: `Dépôt de ${money(deposit.amount)} reçu par ${deposit.storeName} sur votre compte ${deposit.accountNumber}. Nouveau solde : ${money(deposit.balanceAfter)}. Réf. ${deposit.reference}.`,
+    body: `Dépôt de ${money(deposit.amount)} reçu par ${deposit.storeName} sur votre compte ${deposit.accountNumber}.${repaid} Nouveau solde : ${money(deposit.balanceAfter)}. Réf. ${deposit.reference}.`,
   };
 }
 
@@ -92,10 +98,16 @@ export function orderAwaitingCustomerMessage(order: {
   total: bigint;
   currencyCode: string;
   storeName: string;
+  /** A credit order's estimated debt (29); absent or null otherwise. */
+  owed?: bigint | null;
 }): NotificationMessage {
+  const credit =
+    order.owed != null && order.owed > 0n
+      ? ` Achat à crédit : environ ${groupThousands(order.owed)} ${order.currencyCode} resteront à rembourser.`
+      : '';
   return {
     title: 'Bon à confirmer',
-    body: `Le bon ${order.reference} de ${groupThousands(order.total)} ${order.currencyCode} chez ${order.storeName} attend votre confirmation. Rien n’est débité avant.`,
+    body: `Le bon ${order.reference} de ${groupThousands(order.total)} ${order.currencyCode} chez ${order.storeName} attend votre confirmation.${credit} Rien n’est débité avant.`,
   };
 }
 
@@ -108,12 +120,18 @@ export function purchaseMessage(purchase: {
   accountNumber: string;
   balanceAfter: bigint;
   reference: string;
+  /** What the customer owes after the debit (29); absent or 0 without debt. */
+  owed?: bigint;
 }): NotificationMessage {
   const money = (value: bigint) =>
     `${groupThousands(value)} ${purchase.currencyCode}`;
+  const debt =
+    purchase.owed !== undefined && purchase.owed > 0n
+      ? ` Vous devez maintenant ${money(purchase.owed)} à ${purchase.storeName}.`
+      : '';
   return {
     title: 'Achat enregistré',
-    body: `Achat de ${money(purchase.total)} (bon ${purchase.orderReference}) chez ${purchase.storeName} sur votre compte ${purchase.accountNumber}. Nouveau solde : ${money(purchase.balanceAfter)}. Réf. ${purchase.reference}.`,
+    body: `Achat de ${money(purchase.total)} (bon ${purchase.orderReference}) chez ${purchase.storeName} sur votre compte ${purchase.accountNumber}. Nouveau solde : ${money(purchase.balanceAfter)}.${debt} Réf. ${purchase.reference}.`,
   };
 }
 

@@ -137,13 +137,19 @@ describe('Projects and goals schema (e2e)', () => {
     ).rejects.toThrow(/goals_balance_not_negative/);
   });
 
-  it('refuses a negative account balance', async () => {
+  it('accepts a negative Unassigned goal and account balance: a credit order’s debt (29)', async () => {
+    await expect(
+      prisma.goal.update({
+        where: { id: unassignedId },
+        data: { balance: -2000n },
+      }),
+    ).resolves.toMatchObject({ balance: -2000n });
     await expect(
       prisma.account.update({
         where: { id: accountId },
         data: { balance: { decrement: 5001n } },
       }),
-    ).rejects.toThrow(/accounts_balance_not_negative/);
+    ).resolves.toMatchObject({ balance: -1n });
   });
 
   it('accepts a zero balance', async () => {

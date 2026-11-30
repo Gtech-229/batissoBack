@@ -76,7 +76,7 @@ export class DepositsController {
   @ApiOperation({
     summary: 'Enregistrer un dépôt en espèces',
     description:
-      'Ajoute le montant au solde du compte, dans l’objectif choisi (`goalId`) ou dans « Non affecté », et renvoie le reçu. Un objectif qui atteint son montant visé passe à `REACHED` et le client est prévenu (application et push). Le reçu donne le solde avant et après. Le montant doit atteindre le dépôt minimum de la quincaillerie, et le solde ne doit pas dépasser son solde maximal. Un membre de l’équipe ne peut pas enregistrer de dépôt sur son propre compte. Seulement pour une quincaillerie vérifiée. Une opération enregistrée ne peut plus être modifiée ni supprimée.',
+      'Ajoute le montant au solde du compte, dans l’objectif choisi (`goalId`) ou dans « Non affecté », et renvoie le reçu. Un objectif qui atteint son montant visé passe à `REACHED` et le client est prévenu (application et push). Le reçu donne le solde avant et après. Si le client doit de l’argent après un achat à crédit (« Non affecté » en dessous de zéro), le dépôt rembourse d’abord cette dette, même destiné à un autre objectif : la part remboursée passe dans « Non affecté » et figure dans `debtRepaid`. Le montant doit atteindre le dépôt minimum de la quincaillerie, et le solde ne doit pas dépasser son solde maximal. Un membre de l’équipe ne peut pas enregistrer de dépôt sur son propre compte. Seulement pour une quincaillerie vérifiée. Une opération enregistrée ne peut plus être modifiée ni supprimée.',
   })
   @ApiHeader({
     name: 'Idempotency-Key',
