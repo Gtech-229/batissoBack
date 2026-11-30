@@ -13,6 +13,7 @@ import {
 import { nextGoalState } from '../goals/goal-state.js';
 import type { AuthenticatedUser } from '../mobile-auth/authenticated-user.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { debtOf } from '../orders/order-credit.js';
 import { orderShortfall } from '../orders/order-shortfall.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { CurrentStoreContext } from '../store-access/current-store.js';
@@ -160,7 +161,7 @@ export class CorrectionsService {
             throw notCorrectable();
           }
           const {
-            _sum: { amount: corrected },
+            _sum: { amount: corrected, debtRestored: restored },
           } = await tx.operation.aggregate({
             // accountId: every correction of this deposit is on its account,
             // and the account index keeps this read short under the lock (F-13).
@@ -168,7 +169,7 @@ export class CorrectionsService {
               accountId: request.accountId,
               correctedOperationId: deposit.id,
             },
-            _sum: { amount: true },
+            _sum: { amount: true, debtRestored: true },
           });
           const remaining = deposit.amount - (corrected ?? 0n);
           const currency = account.currencyCode;
@@ -194,10 +195,10 @@ export class CorrectionsService {
           const goal =
             depositGoal.status === GoalStatus.CLOSED ? unassigned : depositGoal;
           // Unassigned gives what it holds above zero, plus what this deposit
-          // repaid of a debt (29) and its earlier corrections have not yet
-          // taken back: the cash never came, so that debt comes back, never
-          // more (F-109).
-          const repaidLeft = (deposit.debtRepaid ?? 0n) - (corrected ?? 0n);
+          // repaid of a debt (29) that its earlier corrections have not yet
+          // brought back: the cash never came, so that debt comes back, never
+          // more (F-109). Only the debt they really restored counts (F-112).
+          const repaidLeft = (deposit.debtRepaid ?? 0n) - (restored ?? 0n);
           const fromUnassigned =
             (unassigned.balance > 0n ? unassigned.balance : 0n) +
             (repaidLeft > 0n ? repaidLeft : 0n);
@@ -214,6 +215,11 @@ export class CorrectionsService {
           // The goal holds less: Unassigned pays the rest, moved into the goal
           // first so the correction is one operation on one goal.
           const shortfall = orderShortfall(amount, goal.balance, goal.isSystem);
+          // The debt this correction brings back: how much further below zero
+          // Unassigned goes, from the locked balances (F-112).
+          const debtRestored =
+            debtOf(unassigned.balance - (goal.isSystem ? amount : shortfall)) -
+            debtOf(unassigned.balance);
           if (shortfall > 0n) {
             await tx.goalMovement.create({
               data: {
@@ -248,6 +254,7 @@ export class CorrectionsService {
               currencyCode: currency,
               balanceBefore: account.balance,
               balanceAfter,
+              debtRestored: debtRestored > 0n ? debtRestored : null,
               status: OperationStatus.CONFIRMED,
               // CASH for a deposit; NOTEBOOK for a carry-over, so no cash
               // closing counts the correction of money that never was cash.

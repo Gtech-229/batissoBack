@@ -1,6 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { materialEquivalence } from '../../catalogue/equivalence.js';
 import { formatAmount } from '../../common/money.js';
+import { debtOf } from '../../orders/order-credit.js';
 import {
   AccountStatus,
   GoalStatus,
@@ -307,10 +308,8 @@ export type ClosedBy = 'CUSTOMER' | 'STORE';
 export function amountOwedOf(
   goals: Pick<Goal, 'isSystem' | 'balance'>[],
 ): bigint {
-  const unassigned = goals.find((goal) => goal.isSystem);
-  return unassigned !== undefined && unassigned.balance < 0n
-    ? -unassigned.balance
-    : 0n;
+  // One debt rule for the views and the closing check (F-113).
+  return debtOf(goals.find((goal) => goal.isSystem)?.balance ?? 0n);
 }
 
 /** Derived from `closedById`: null while the account is not closed. */

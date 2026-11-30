@@ -39,6 +39,7 @@ const operation: OperationWithReceipt = {
   correctedOperationId: null,
   reason: null,
   debtRepaid: null,
+  debtRestored: null,
   notebookDate: null,
   channel: 'CASH',
   externalReference: null,

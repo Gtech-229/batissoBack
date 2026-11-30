@@ -664,6 +664,48 @@ describe('Credit orders (e2e)', () => {
       expect(await goals()).toEqual({ unassigned: -10000n, cement: 90000n });
     });
 
+    it('brings back the exact repaid debt after a correction the goal paid (F-112)', async () => {
+      await owe(12, cementGoalId); // Ciment 0, Unassigned -10 000
+      const receipt = await depositReceipt('30000', cementGoalId);
+      expect(receipt.debtRepaid).toBe('10000');
+      expect(await goals()).toEqual({ unassigned: 0n, cement: 20000n });
+
+      // Paid by the Ciment goal's own money: no debt comes back.
+      const first = await correct(receipt.id, '20000').expect(201);
+      expect(await owed()).toBe('0');
+      // The last 10 000 never came either: the repaid debt comes back.
+      const second = await correct(receipt.id, '10000').expect(201);
+      expect(await owed()).toBe('10000');
+      expect(await goals()).toEqual({ unassigned: -10000n, cement: 0n });
+
+      const restored = await prisma.operation.findMany({
+        where: { id: { in: [first.body.id, second.body.id] } },
+        select: { id: true, debtRestored: true },
+      });
+      expect(
+        Object.fromEntries(restored.map((op) => [op.id, op.debtRestored])),
+      ).toEqual({ [first.body.id]: null, [second.body.id]: 10000n });
+    });
+
+    it('stores the debt each partial correction restored (F-109, F-112)', async () => {
+      await owe(12, cementGoalId); // Unassigned -10 000
+      const receipt = await depositReceipt('100000'); // repaid 10 000
+      await move(unassignedId, cementGoalId, '90000').expect(201);
+
+      const first = await correct(receipt.id, '6000').expect(201);
+      const second = await correct(receipt.id, '4000').expect(201);
+
+      const rows = await prisma.operation.findMany({
+        where: { correctedOperationId: receipt.id },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true, debtRestored: true },
+      });
+      expect(rows).toEqual([
+        { id: first.body.id, debtRestored: 6000n },
+        { id: second.body.id, debtRestored: 4000n },
+      ]);
+    });
+
     it('refuses leaving and closing while the account owes, then allows them once repaid', async () => {
       const orderId = await owe(20, cementGoalId);
       await api()

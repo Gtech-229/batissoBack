@@ -994,6 +994,9 @@ model Operation {
   /// The part of a DEPOSIT that repaid the debt on Unassigned (29), > 0;
   /// null when it repaid nothing.
   debtRepaid           BigInt?
+  /// The debt a CORRECTION of a repaying deposit brought back (29, F-112):
+  /// how much further below zero it took Unassigned, > 0; null otherwise.
+  debtRestored         BigInt?
   /// The notebook's last entry for a CARRY_OVER (30), never in the future;
   /// `createdAt` stays the real entry time. Null for every other type.
   notebookDate         DateTime?          @db.Date
