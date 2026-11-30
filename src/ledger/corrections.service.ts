@@ -43,16 +43,18 @@ export interface CorrectionResult {
 interface CorrectionRequest {
   storeId: string;
   accountId: string;
-  /** The deposit corrected. */
+  /** The deposit or notebook carry-over corrected. */
   operationId: string;
   amount: bigint;
   authorId: string;
 }
 
 /**
- * A manager's correction of a deposit recorded too high (11a): a new
- * CORRECTION operation that takes the amount back, linked to the deposit, with
- * a reason. The deposit itself never changes (the ledger is append-only).
+ * A manager's correction of a deposit (11a) or a notebook carry-over (30)
+ * recorded too high: a new CORRECTION operation that takes the amount back,
+ * linked to it, with a reason, on its channel (CASH or NOTEBOOK). The corrected
+ * operation itself never changes (the ledger is append-only). Below, `deposit`
+ * names the corrected operation, whichever of the two it is.
  */
 @Injectable()
 export class CorrectionsService {
