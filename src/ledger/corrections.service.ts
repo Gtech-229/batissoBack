@@ -5,7 +5,6 @@ import {
   AccountStatus,
   GoalMovementReason,
   GoalStatus,
-  OperationChannel,
   OperationDirection,
   OperationStatus,
   OperationType,
@@ -144,12 +143,17 @@ export class CorrectionsService {
               amount: true,
               reference: true,
               goalId: true,
+              channel: true,
             },
           });
           if (!deposit) {
             throw operationNotFound();
           }
-          if (deposit.type !== OperationType.DEPOSIT) {
+          // A deposit, or a notebook carry-over (30): corrected the same way.
+          if (
+            deposit.type !== OperationType.DEPOSIT &&
+            deposit.type !== OperationType.CARRY_OVER
+          ) {
             throw notCorrectable();
           }
           const {
@@ -170,6 +174,9 @@ export class CorrectionsService {
               formatAmount(remaining),
               currency,
               deposit.reference,
+              deposit.type === OperationType.CARRY_OVER
+                ? 'le report du carnet'
+                : 'le dépôt',
             );
           }
 
@@ -231,7 +238,9 @@ export class CorrectionsService {
               balanceBefore: account.balance,
               balanceAfter,
               status: OperationStatus.CONFIRMED,
-              channel: OperationChannel.CASH,
+              // CASH for a deposit; NOTEBOOK for a carry-over, so no cash
+              // closing counts the correction of money that never was cash.
+              channel: deposit.channel,
               correctedOperationId: deposit.id,
               reason: dto.reason,
               authorId: actor.userId,

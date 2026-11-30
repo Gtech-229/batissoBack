@@ -3,6 +3,7 @@ import {
   NotificationChannel,
   NotificationStatus,
   NotificationType,
+  OperationType,
   Prisma,
 } from '../generated/prisma/client.js';
 import type { OperationWithReceipt } from '../ledger/dto/operation-receipt.js';
@@ -28,6 +29,7 @@ import {
   accountClosedByStoreMessage,
   accountStatusMessage,
   cancellationRequestedMessage,
+  carryOverMessage,
   deliveryOverdueMessage,
   inactivityReminderMessage,
   correctionMessage,
@@ -197,6 +199,38 @@ export class NotificationsService {
   }
 
   /**
+   * The rows announcing a notebook carry-over (30): in-app, SMS, and push, as
+   * for a deposit. Linked to the operation.
+   */
+  async recordCarryOver(
+    tx: Prisma.TransactionClient,
+    operation: OperationWithReceipt,
+  ): Promise<string[]> {
+    const { title, body } = carryOverMessage({
+      amount: operation.amount,
+      currencyCode: operation.currencyCode,
+      storeName: operation.store.name,
+      accountNumber: operation.account.number,
+      // Set on every carry-over: a date column, UTC midnight.
+      notebookDate: operation.notebookDate!.toISOString().slice(0, 10),
+      balanceAfter: operation.balanceAfter,
+      reference: operation.reference,
+    });
+    return this.writeRows(
+      tx,
+      {
+        userId: operation.account.customerId,
+        storeId: operation.storeId,
+        operationId: operation.id,
+        type: NotificationType.CARRY_OVER_RECORDED,
+        title,
+        body,
+      },
+      { sms: true },
+    );
+  }
+
+  /**
    * The rows announcing a manager's correction of a deposit (11a): in-app,
    * SMS, and push, as for every money movement, with the reason. Linked to
    * the correction.
@@ -212,6 +246,10 @@ export class NotificationsService {
       accountNumber: operation.account.number,
       // A correction always has both (the operations_correction_link_check CHECK).
       depositReference: operation.correctedOperation?.reference ?? '',
+      correctedLabel:
+        operation.correctedOperation?.type === OperationType.CARRY_OVER
+          ? 'report du carnet'
+          : 'dépôt',
       reason: operation.reason ?? '',
       balanceAfter: operation.balanceAfter,
       reference: operation.reference,

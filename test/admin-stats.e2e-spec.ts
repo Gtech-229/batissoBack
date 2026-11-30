@@ -351,6 +351,7 @@ describe('Admin statistics (e2e)', () => {
         });
       await closing(3500n);
       await closing(4000n);
+      return { storeId: store.id, manager, seller };
     }
 
     it('counts each signal inside the period, in its store’s country', async () => {
@@ -373,6 +374,41 @@ describe('Admin statistics (e2e)', () => {
       expect(today.body.platform.trust).toEqual(
         (mali as unknown as { trust: object }).trust,
       );
+    });
+
+    it('leaves out the correction of a notebook carry-over (30)', async () => {
+      const { storeId, manager, seller } = await trustSeed();
+      const api = () => request(app.getHttpServer());
+      const accountId = (
+        await api()
+          .post(`/api/v1/stores/${storeId}/accounts`)
+          .set('Authorization', seller.authorization)
+          .send({
+            customer: { phone: '76 00 01 03', firstName: 'A', lastName: 'K' },
+            termsAccepted: true,
+          })
+          .expect(201)
+      ).body.id as string;
+      const carryOver = (
+        await api()
+          .post(`/api/v1/stores/${storeId}/accounts/${accountId}/carry-over`)
+          .set('Authorization', manager.authorization)
+          .set('Idempotency-Key', randomUUID())
+          .send({ amount: '150000', notebookDate: day(-1) })
+          .expect(201)
+      ).body.id as string;
+      await api()
+        .post(
+          `/api/v1/stores/${storeId}/accounts/${accountId}/operations/${carryOver}/corrections`,
+        )
+        .set('Authorization', manager.authorization)
+        .set('Idempotency-Key', randomUUID())
+        .send({ amount: '50000', reason: 'Erreur de saisie' })
+        .expect(201);
+
+      const today = await stats(`?from=${day(0)}&to=${day(0)}`).expect(200);
+
+      expect(today.body.platform.trust).toMatchObject({ corrections: 1 });
     });
 
     it('counts only what happened in another period, but the unresolved disputes as of now', async () => {

@@ -76,23 +76,30 @@ export function ownAccountCorrection(): ConflictException {
   });
 }
 
-/** Only a deposit is corrected (11a, user decision 2026-10-27). */
+/**
+ * Only a deposit (11a, user decision 2026-10-27) or a notebook carry-over
+ * (30) is corrected.
+ */
 export function notCorrectable(): ConflictException {
   return new ConflictException({
     message:
-      'Seul un dépôt peut être corrigé : un achat se corrige en annulant son bon',
+      'Seul un dépôt ou un report du carnet peut être corrigé : un achat se corrige en annulant son bon',
     error: 'NOT_CORRECTABLE',
   });
 }
 
-/** The corrections of a deposit never add up to more than its amount. */
+/**
+ * The corrections of a deposit or carry-over never add up to more than its
+ * amount. `label` names it: "le dépôt", "le report du carnet".
+ */
 export function correctionExceedsDeposit(
   remaining: string,
   currencyCode: string,
   depositReference: string,
+  label: string,
 ): ConflictException {
   return new ConflictException({
-    message: `Il reste au plus ${remaining} ${currencyCode} à corriger sur le dépôt ${depositReference}`,
+    message: `Il reste au plus ${remaining} ${currencyCode} à corriger sur ${label} ${depositReference}`,
     error: 'CORRECTION_EXCEEDS_DEPOSIT',
   });
 }
@@ -108,5 +115,41 @@ export function insufficientBalanceForCorrection(
   return new ConflictException({
     message: `Le compte ne contient que ${available} ${currencyCode} dans l’objectif du dépôt et « Non affecté » : le client peut y remettre de l’argent depuis ses autres objectifs`,
     error: 'INSUFFICIENT_BALANCE',
+  });
+}
+
+/** Ends the 409 STORE_NOT_VERIFIED message of a notebook carry-over (30). */
+export const CARRY_OVER_REFUSAL =
+  'elle ne peut recevoir aucun report du carnet';
+
+/** A manager never carries over their own notebook balance (as for deposits). */
+export function ownAccountCarryOver(): ConflictException {
+  return new ConflictException({
+    message:
+      'Vous ne pouvez pas reporter le solde du carnet sur votre propre compte : demandez à un autre gérant',
+    error: 'OWN_ACCOUNT',
+  });
+}
+
+/**
+ * The carry-over comes before any other operation (30): once a deposit,
+ * purchase, or live carry-over is on the account, it is too late.
+ */
+export function carryOverNotAllowed(): ConflictException {
+  return new ConflictException({
+    message:
+      'Ce compte a déjà des opérations : le solde du carnet ne peut être reporté qu’avant toute autre opération',
+    error: 'CARRY_OVER_NOT_ALLOWED',
+  });
+}
+
+/** The carry-over would pass the store's maximum balance (30). */
+export function carryOverAboveMaxBalance(
+  maximum: string,
+  currencyCode: string,
+): ConflictException {
+  return new ConflictException({
+    message: `Ce report dépasserait le solde maximal du compte (${maximum} ${currencyCode}) : relevez d’abord le solde maximal de la quincaillerie`,
+    error: 'MAX_BALANCE_EXCEEDED',
   });
 }
