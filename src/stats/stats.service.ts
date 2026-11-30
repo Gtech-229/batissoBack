@@ -223,6 +223,8 @@ export class StatsService {
       FROM "operations" o
       JOIN "hardware_stores" s ON s."id" = o."storeId"
       WHERE o."type" = 'CORRECTION' AND o."status" = 'CONFIRMED'
+        -- A corrected notebook carry-over (30) is not a cash mistake.
+        AND o."channel" <> 'NOTEBOOK'
         AND o."createdAt" >= ${start} AND o."createdAt" < ${end}
       GROUP BY s."countryCode"
       UNION ALL

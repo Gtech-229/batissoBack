@@ -25,3 +25,12 @@ export function formatPurchaseReference(sequenceValue: bigint): string {
 export function formatCorrectionReference(sequenceValue: bigint): string {
   return formatSequenceNumber('R', 5, sequenceValue);
 }
+
+/**
+ * The reference of a notebook carry-over (30) for a value of
+ * `operation_reference_carry_over_seq`: "K-" (carnet) + at least five digits
+ * (K-00001).
+ */
+export function formatCarryOverReference(sequenceValue: bigint): string {
+  return formatSequenceNumber('K', 5, sequenceValue);
+}

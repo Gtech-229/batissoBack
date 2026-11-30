@@ -38,6 +38,7 @@ const operation: OperationWithReceipt = {
   customerConfirmedAt: null,
   correctedOperationId: null,
   reason: null,
+  notebookDate: null,
   channel: 'CASH',
   externalReference: null,
   idempotencyKey: KEY,
@@ -135,10 +136,27 @@ describe('toOperationReceipt', () => {
     }
   });
 
-  it('gives no reason or corrected reference for a deposit', () => {
+  it('gives no reason, corrected reference, or notebook date for a deposit', () => {
     expect(toOperationReceipt(operation)).toMatchObject({
       reason: null,
       correctedReference: null,
+      notebookDate: null,
+    });
+  });
+
+  it('gives a carry-over its notebook date as a day', () => {
+    const receipt = toOperationReceipt({
+      ...operation,
+      type: 'CARRY_OVER',
+      channel: 'NOTEBOOK',
+      reference: 'K-00001',
+      notebookDate: new Date('2026-11-20T00:00:00.000Z'),
+    });
+
+    expect(receipt).toMatchObject({
+      type: 'CARRY_OVER',
+      channel: 'NOTEBOOK',
+      notebookDate: '2026-11-20',
     });
   });
 
@@ -150,7 +168,7 @@ describe('toOperationReceipt', () => {
       reference: 'R-00001',
       correctedOperationId: '0192f0a4-0000-7000-8000-00000000000d',
       reason: 'Erreur de saisie',
-      correctedOperation: { reference: 'D-00482' },
+      correctedOperation: { reference: 'D-00482', type: 'DEPOSIT' },
     });
 
     expect(receipt).toMatchObject({

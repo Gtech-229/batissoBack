@@ -33,6 +33,28 @@ export function depositMessage(deposit: {
   };
 }
 
+/**
+ * A manager carried over the notebook balance (30). The day is the notebook's
+ * (`YYYY-MM-DD`), written DD/MM/YYYY.
+ */
+export function carryOverMessage(carryOver: {
+  amount: bigint;
+  currencyCode: string;
+  storeName: string;
+  accountNumber: string;
+  notebookDate: string;
+  balanceAfter: bigint;
+  reference: string;
+}): NotificationMessage {
+  const money = (value: bigint) =>
+    `${groupThousands(value)} ${carryOver.currencyCode}`;
+  const [year, month, day] = carryOver.notebookDate.split('-');
+  return {
+    title: 'Solde du carnet reporté',
+    body: `${carryOver.storeName} a reporté sur votre compte ${carryOver.accountNumber} le solde de votre carnet au ${day}/${month}/${year} : ${money(carryOver.amount)}. Nouveau solde : ${money(carryOver.balanceAfter)}. Réf. ${carryOver.reference}.`,
+  };
+}
+
 export function goalReachedMessage(goal: {
   label: string;
   balance: bigint;
@@ -115,6 +137,8 @@ export function correctionMessage(correction: {
   storeName: string;
   accountNumber: string;
   depositReference: string;
+  /** What was corrected: "dépôt" or "report du carnet" (30). */
+  correctedLabel: string;
   reason: string;
   balanceAfter: bigint;
   reference: string;
@@ -123,7 +147,7 @@ export function correctionMessage(correction: {
     `${groupThousands(value)} ${correction.currencyCode}`;
   return {
     title: 'Correction de votre compte',
-    body: `Correction de ${money(correction.amount)} retirée de votre compte ${correction.accountNumber} chez ${correction.storeName} (dépôt ${correction.depositReference}) : « ${correction.reason} ». Nouveau solde : ${money(correction.balanceAfter)}. Réf. ${correction.reference}.`,
+    body: `Correction de ${money(correction.amount)} retirée de votre compte ${correction.accountNumber} chez ${correction.storeName} (${correction.correctedLabel} ${correction.depositReference}) : « ${correction.reason} ». Nouveau solde : ${money(correction.balanceAfter)}. Réf. ${correction.reference}.`,
   };
 }
 

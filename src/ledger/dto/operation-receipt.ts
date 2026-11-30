@@ -134,6 +134,15 @@ export class OperationReceipt {
   correctedReference: string | null;
 
   @ApiProperty({
+    description:
+      'Date de la dernière inscription du carnet (`AAAA-MM-JJ`), pour un report du solde du carnet (`CARRY_OVER`) ; sinon `null`. `createdAt` reste l’heure réelle de la saisie.',
+    example: null,
+    nullable: true,
+    type: String,
+  })
+  notebookDate: string | null;
+
+  @ApiProperty({
     description: 'Date et heure du serveur',
     example: '2026-10-20T10:00:00.000Z',
   })
@@ -146,7 +155,7 @@ export const RECEIPT_INCLUDE = {
   account: { include: { customer: true } },
   store: true,
   author: true,
-  correctedOperation: { select: { reference: true } },
+  correctedOperation: { select: { reference: true, type: true } },
 } satisfies Prisma.OperationInclude;
 
 export type OperationWithReceipt = Operation & {
@@ -154,7 +163,7 @@ export type OperationWithReceipt = Operation & {
   account: Account & { customer: User };
   store: HardwareStore;
   author: User;
-  correctedOperation: { reference: string } | null;
+  correctedOperation: { reference: string; type: OperationType } | null;
 };
 
 /**
@@ -194,6 +203,8 @@ export function toOperationReceipt(
     },
     reason: operation.reason,
     correctedReference: operation.correctedOperation?.reference ?? null,
+    // A date column: Prisma gives UTC midnight, written back as the day.
+    notebookDate: operation.notebookDate?.toISOString().slice(0, 10) ?? null,
     createdAt: operation.createdAt,
   };
 }

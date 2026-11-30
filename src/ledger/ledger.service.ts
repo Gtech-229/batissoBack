@@ -31,16 +31,24 @@ import {
   toOperationReceipt,
   type OperationReceipt,
 } from './dto/operation-receipt.js';
+import type { RecordCarryOverDto } from './dto/record-carry-over.dto.js';
 import type { RecordDepositDto } from './dto/record-deposit.dto.js';
 import {
   belowMinDeposit,
+  CARRY_OVER_REFUSAL,
+  carryOverAboveMaxBalance,
+  carryOverNotAllowed,
   DEPOSIT_REFUSAL,
   idempotencyKeyReused,
   maxBalanceExceeded,
   operationNotFound,
+  ownAccountCarryOver,
   ownAccountDeposit,
 } from './ledger.errors.js';
-import { formatDepositReference } from './operation-reference.js';
+import {
+  formatCarryOverReference,
+  formatDepositReference,
+} from './operation-reference.js';
 import { nextGoalState } from '../goals/goal-state.js';
 import { goalClosed, goalNotFound } from '../goals/goals.errors.js';
 
@@ -58,6 +66,16 @@ interface DepositRequest {
   authorId: string;
   /** The chosen goal; undefined means the Unassigned goal. */
   goalId: string | undefined;
+}
+
+/** What makes a retry the same carry-over as the one its key recorded. */
+interface CarryOverRequest {
+  storeId: string;
+  accountId: string;
+  amount: bigint;
+  /** `YYYY-MM-DD`. */
+  notebookDate: string;
+  authorId: string;
 }
 
 /**
@@ -262,6 +280,181 @@ export class LedgerService {
   }
 
   /**
+   * Records the balance a customer already had in the paper notebook (30), in
+   * one transaction, on the Unassigned goal. Only before any other operation:
+   * the account holds nothing but carry-overs and their corrections, and its
+   * balance is back to zero (a wrong carry-over corrected in full can be
+   * replaced). Not cash: channel NOTEBOOK, so no cash closing counts it, and
+   * the store's minimum deposit does not apply; its maximum balance does.
+   *
+   * Idempotent like a deposit: the same key and request give back the receipt.
+   */
+  async carryOver(
+    store: CurrentStoreContext,
+    actor: AuthenticatedUser,
+    accountId: string,
+    dto: RecordCarryOverDto,
+    idempotencyKey: string,
+  ): Promise<DepositResult> {
+    const request: CarryOverRequest = {
+      storeId: store.storeId,
+      // Lowercase: the replay compares it with the stored id (F-02).
+      accountId: accountId.toLowerCase(),
+      amount: parseAmount(dto.amount),
+      notebookDate: dto.notebookDate,
+      authorId: actor.userId,
+    };
+
+    // A retry of a recorded carry-over gets its receipt, whatever changed since.
+    const earlier = await this.replayCarryOver(
+      this.prisma,
+      idempotencyKey,
+      request,
+    );
+    if (earlier) {
+      return earlier;
+    }
+
+    try {
+      const { result, toNotify } = await this.prisma.$transaction(
+        async (tx) => {
+          await lockVerifiedStore(tx, store.storeId, CARRY_OVER_REFUSAL);
+
+          // FOR UPDATE: every operation on this account waits here, so the
+          // "nothing else yet" check below holds until the commit.
+          const [account] = await tx.$queryRaw<
+            {
+              customerId: string;
+              balance: bigint;
+              currencyCode: string;
+              status: AccountStatus;
+            }[]
+          >`SELECT "customerId", "balance", "currencyCode", "status" FROM "accounts"
+          WHERE "id" = ${accountId}::uuid AND "storeId" = ${store.storeId}::uuid
+          FOR UPDATE`;
+          if (!account) {
+            throw accountNotFound();
+          }
+
+          const parallel = await this.replayCarryOver(
+            tx,
+            idempotencyKey,
+            request,
+          );
+          if (parallel) {
+            return { result: parallel, toNotify: [] };
+          }
+
+          if (account.customerId === actor.userId) {
+            throw ownAccountCarryOver();
+          }
+          if (account.status === AccountStatus.CLOSED) {
+            throw accountClosed();
+          }
+          if (account.status === AccountStatus.SUSPENDED) {
+            throw accountSuspended();
+          }
+
+          // Anything but carry-overs and their corrections, or a carry-over
+          // still standing (balance above zero): too late.
+          const others = await tx.operation.count({
+            where: {
+              accountId,
+              NOT: [
+                { type: OperationType.CARRY_OVER },
+                {
+                  type: OperationType.CORRECTION,
+                  correctedOperation: { type: OperationType.CARRY_OVER },
+                },
+              ],
+            },
+          });
+          if (others > 0 || account.balance !== 0n) {
+            throw carryOverNotAllowed();
+          }
+
+          // FOR SHARE: an admin's change to the limit waits for this write.
+          const [settings] = await tx.$queryRaw<{ maxBalance: bigint }[]>`
+          SELECT "maxBalance" FROM "store_settings"
+          WHERE "storeId" = ${store.storeId}::uuid
+          FOR SHARE`;
+          const currency = account.currencyCode;
+          const balanceAfter = account.balance + request.amount;
+          if (balanceAfter > settings.maxBalance) {
+            throw carryOverAboveMaxBalance(
+              formatAmount(settings.maxBalance),
+              currency,
+            );
+          }
+
+          const goal = await tx.goal.findFirstOrThrow({
+            where: { accountId, isSystem: true },
+          });
+          const [{ value }] = await tx.$queryRaw<{ value: bigint }[]>`
+          SELECT nextval('operation_reference_carry_over_seq') AS value
+        `;
+
+          const operation = await tx.operation.create({
+            data: {
+              reference: formatCarryOverReference(value),
+              accountId,
+              storeId: store.storeId,
+              goalId: goal.id,
+              type: OperationType.CARRY_OVER,
+              amount: request.amount,
+              direction: OperationDirection.CREDIT,
+              currencyCode: currency,
+              balanceBefore: account.balance,
+              balanceAfter,
+              status: OperationStatus.CONFIRMED,
+              channel: OperationChannel.NOTEBOOK,
+              notebookDate: new Date(`${request.notebookDate}T00:00:00.000Z`),
+              authorId: actor.userId,
+              idempotencyKey,
+              device: actor.deviceId,
+            },
+            include: RECEIPT_INCLUDE,
+          });
+          await tx.account.update({
+            where: { id: accountId },
+            data: { balance: balanceAfter },
+          });
+          await tx.goal.update({
+            where: { id: goal.id },
+            data: { balance: goal.balance + request.amount },
+          });
+          const notificationIds = await this.notifications.recordCarryOver(
+            tx,
+            operation,
+          );
+          return {
+            result: { receipt: toOperationReceipt(operation), replayed: false },
+            toNotify: notificationIds,
+          };
+        },
+      );
+      void this.notifications.dispatch(toNotify);
+      return result;
+    } catch (error) {
+      // The same key sent in parallel for another account (see deposit).
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const winner = await this.replayCarryOver(
+          this.prisma,
+          idempotencyKey,
+          request,
+        );
+        if (winner) {
+          return winner;
+        }
+      }
+      throw error;
+    }
+  }
+
+  /**
    * An account's operations, newest first, as receipts. The account is looked
    * up with the guard's store, so another store's account is a 404. Readable in
    * every store status.
@@ -410,6 +603,37 @@ export class LedgerService {
         ? operation.goal.isSystem
         : operation.goalId === request.goalId);
     if (!sameDeposit) {
+      throw idempotencyKeyReused();
+    }
+    return { receipt: toOperationReceipt(operation), replayed: true };
+  }
+
+  /**
+   * The carry-over this key already recorded, if any: the same store, account,
+   * amount, notebook day, and author give its receipt; anything else is 409
+   * IDEMPOTENCY_KEY_REUSED.
+   */
+  private async replayCarryOver(
+    client: Prisma.TransactionClient,
+    idempotencyKey: string,
+    request: CarryOverRequest,
+  ): Promise<DepositResult | null> {
+    const operation = await client.operation.findUnique({
+      where: { idempotencyKey },
+      include: RECEIPT_INCLUDE,
+    });
+    if (!operation) {
+      return null;
+    }
+    const same =
+      operation.type === OperationType.CARRY_OVER &&
+      operation.storeId === request.storeId &&
+      operation.accountId === request.accountId &&
+      operation.amount === request.amount &&
+      operation.authorId === request.authorId &&
+      operation.notebookDate?.toISOString().slice(0, 10) ===
+        request.notebookDate;
+    if (!same) {
       throw idempotencyKeyReused();
     }
     return { receipt: toOperationReceipt(operation), replayed: true };

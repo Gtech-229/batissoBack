@@ -424,6 +424,22 @@ affecté; the corrections of a deposit never add up to more than it. The
 customer is told in the app, by push, and by SMS, with the reason. Not in a
 closed store; never on the manager's own account.
 
+### Carrying over the notebook balance
+
+A customer who already saved in the store's paper notebook keeps that balance:
+the **manager** records it once, before any other operation on the account,
+with `POST /api/v1/stores/:storeId/accounts/:accountId/carry-over`,
+`{ "amount": "150000", "notebookDate": "2026-11-05" }` and an
+`Idempotency-Key` header (verified store). The receipt (201) is a `K-00001`
+operation of type `CARRY_OVER`, channel `NOTEBOOK`, on Non affecté, with
+`notebookDate` (the notebook's last entry, from 2000-01-01 to today, UTC date);
+`createdAt` stays the real entry time. It is not cash: no minimum deposit, never
+in a cash closing or the report's `deposits` and `netCash`; the store's maximum
+balance applies. The customer is told (app, push, SMS) and can dispute it. A
+wrong carry-over is corrected like a deposit (the correction keeps the
+`NOTEBOOK` channel); once corrected in full, a new one can be recorded. After any
+deposit or purchase, 409 `CARRY_OVER_NOT_ALLOWED`.
+
 ## Notifications
 
 Every deposit notifies the customer three ways: an item in the app's list, a

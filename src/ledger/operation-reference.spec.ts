@@ -1,4 +1,5 @@
 import {
+  formatCarryOverReference,
   formatCorrectionReference,
   formatDepositReference,
   formatPurchaseReference,
@@ -22,5 +23,12 @@ describe('formatCorrectionReference', () => {
   it('gives "R-" and at least five digits', () => {
     expect(formatCorrectionReference(1n)).toBe('R-00001');
     expect(formatCorrectionReference(123456n)).toBe('R-123456');
+  });
+});
+
+describe('formatCarryOverReference', () => {
+  it('gives "K-" and at least five digits', () => {
+    expect(formatCarryOverReference(1n)).toBe('K-00001');
+    expect(formatCarryOverReference(123456n)).toBe('K-123456');
   });
 });

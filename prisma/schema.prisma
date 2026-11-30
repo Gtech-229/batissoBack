@@ -926,6 +926,9 @@ enum OperationType {
   DEPOSIT
   MATERIAL_DEBIT
   CORRECTION
+  /// The balance a customer already had in the paper notebook (30): once per
+  /// account, before any other operation; not cash.
+  CARRY_OVER
   REFUND /// V2: no endpoint in V1
 }
 
@@ -944,6 +947,9 @@ enum OperationStatus {
 enum OperationChannel {
   CASH
   MOBILE_MONEY /// V2: no endpoint in V1
+  /// A notebook carry-over and its corrections (30): no cash, so never in a
+  /// cash closing.
+  NOTEBOOK
 }
 
 /// One money movement on an account: the source of truth of every balance.
@@ -977,6 +983,9 @@ model Operation {
   /// CORRECTION always carry it and a reason, and no other type carry it.
   correctedOperationId String?            @db.Uuid
   reason               String?            @db.VarChar(500)
+  /// The notebook's last entry for a CARRY_OVER (30), never in the future;
+  /// `createdAt` stays the real entry time. Null for every other type.
+  notebookDate         DateTime?          @db.Date
   channel              OperationChannel
   externalReference    String?            @db.VarChar(100)
   /// The client's key for this request: a retry never records twice.
@@ -1046,6 +1055,8 @@ enum NotificationType {
   ACCOUNT_REACTIVATED
   /// The store's manager closed the customer's account (28).
   ACCOUNT_CLOSED_BY_STORE
+  /// A manager carried over the notebook balance (30).
+  CARRY_OVER_RECORDED
 }
 
 enum NotificationChannel {

@@ -138,7 +138,12 @@ export class StoreReportsService {
         selected.filter((group) => group.channel === OperationChannel.CASH),
       );
     const deposits = of(OperationType.DEPOSIT);
-    const corrections = of(OperationType.CORRECTION, OperationDirection.DEBIT);
+    // Corrections of deposits only: a carry-over's (30, NOTEBOOK) never was
+    // cash, nor activity of the period.
+    const corrections = of(
+      OperationType.CORRECTION,
+      OperationDirection.DEBIT,
+    ).filter((group) => group.channel !== OperationChannel.NOTEBOOK);
 
     return {
       from: period.from,

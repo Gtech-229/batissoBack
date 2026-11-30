@@ -4,6 +4,7 @@ import {
   accountClosedByStoreMessage,
   accountStatusMessage,
   cancellationRequestedMessage,
+  carryOverMessage,
   correctionMessage,
   depositMessage,
   disputeClosedMessage,
@@ -114,6 +115,31 @@ describe('groupThousands', () => {
     [123456789012n, '123 456 789 012'],
   ])('writes %s as %s', (value, text) => {
     expect(groupThousands(value)).toBe(text);
+  });
+});
+
+describe('carryOverMessage', () => {
+  const message = carryOverMessage({
+    amount: 150000n,
+    currencyCode: 'XOF',
+    storeName: 'Quincaillerie du Carrefour',
+    accountNumber: 'C-000123',
+    notebookDate: '2026-11-05',
+    balanceAfter: 150000n,
+    reference: 'K-00001',
+  });
+
+  it('gives the agreed French title and body, the day written DD/MM/YYYY', () => {
+    expect(message).toEqual({
+      title: 'Solde du carnet reporté',
+      body: 'Quincaillerie du Carrefour a reporté sur votre compte C-000123 le solde de votre carnet au 05/11/2026 : 150 000 XOF. Nouveau solde : 150 000 XOF. Réf. K-00001.',
+    });
+  });
+
+  it('never claims the money is "sécurisé" or "garanti"', () => {
+    const text = `${message.title} ${message.body}`.toLowerCase();
+
+    expect(text).not.toMatch(/sécuris|garanti/);
   });
 });
 
@@ -258,6 +284,7 @@ describe('correctionMessage', () => {
       storeName: 'Quincaillerie du Carrefour',
       accountNumber: 'C-000123',
       depositReference: 'D-00482',
+      correctedLabel: 'dépôt',
       reason: 'Erreur de saisie',
       balanceAfter: 15000n,
       reference: 'R-00001',
@@ -269,6 +296,24 @@ describe('correctionMessage', () => {
     });
     // Project rule: money is never said to be "sécurisé" or "garanti".
     expect(message.body).not.toMatch(/sécuris|garanti/);
+  });
+
+  it('names a corrected notebook carry-over (30)', () => {
+    const message = correctionMessage({
+      amount: 50000n,
+      currencyCode: 'XOF',
+      storeName: 'Quincaillerie du Carrefour',
+      accountNumber: 'C-000123',
+      depositReference: 'K-00001',
+      correctedLabel: 'report du carnet',
+      reason: 'Erreur de saisie',
+      balanceAfter: 100000n,
+      reference: 'R-00002',
+    });
+
+    expect(message.body).toBe(
+      'Correction de 50 000 XOF retirée de votre compte C-000123 chez Quincaillerie du Carrefour (report du carnet K-00001) : « Erreur de saisie ». Nouveau solde : 100 000 XOF. Réf. R-00002.',
+    );
   });
 });
 
