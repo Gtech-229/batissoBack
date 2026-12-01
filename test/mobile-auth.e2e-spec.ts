@@ -731,6 +731,31 @@ describe('Mobile auth (e2e)', () => {
         expect(await prisma.user.count()).toBe(0);
       });
 
+      it.each([
+        ['null names', { firstName: null, lastName: null }],
+        ['empty names', { firstName: '', lastName: '' }],
+        ['blank names', { firstName: '   ', lastName: '   ' }],
+        ['names too long', { firstName: 'x'.repeat(150), lastName: 'y' }],
+        ['numbers', { firstName: 42, lastName: 7 }],
+      ])(
+        'signs an existing user in on a new device whatever the names: %s',
+        async (_label, names) => {
+          await createUser(prisma);
+          const token = await verificationToken();
+
+          const response = await pinStep({
+            verificationToken: token,
+            pin: TEST_PIN,
+            ...names,
+          }).expect(200);
+
+          expect(response.body.user).toMatchObject({
+            firstName: 'Awa',
+            lastName: 'Diallo',
+          });
+        },
+      );
+
       it('ignores names sent for an existing user, who keeps theirs', async () => {
         await createUser(prisma);
         const token = await verificationToken();

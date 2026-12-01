@@ -65,6 +65,7 @@ import { decidePinAttempt } from './pin-attempts.js';
 import { PinCheck } from './pin-check.service.js';
 import { PinHasher } from './pin-hasher.js';
 import { revokeAccess } from './revoke-access.js';
+import { checkSignUpNames } from './sign-up-names.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -289,7 +290,7 @@ export class MobileAuthService {
     pin: string,
     publicKey: string,
     deviceName: string | undefined,
-    names: { firstName?: string; lastName?: string } = {},
+    names: { firstName?: unknown; lastName?: unknown } = {},
   ): Promise<MobileSession> {
     const now = new Date();
     const found = await this.liveVerification(verificationToken, {
@@ -568,20 +569,15 @@ export class MobileAuthService {
     pin: string,
     publicKey: string,
     deviceName: string | undefined,
-    names: { firstName?: string; lastName?: string },
+    sent: { firstName?: unknown; lastName?: unknown },
   ): Promise<MobileSession> {
-    const missing = [
-      ...(names.firstName
-        ? []
-        : [{ field: 'firstName', errors: ['Le prénom est requis'] }]),
-      ...(names.lastName
-        ? []
-        : [{ field: 'lastName', errors: ['Le nom est requis'] }]),
-    ];
-    if (missing.length > 0) {
+    // Only a sign-up reads the names: checked here, never for an existing user.
+    const checked = checkSignUpNames(sent);
+    if (!checked.ok) {
       // A 400 before anything is written: the token stays usable.
-      throw invalidFields(missing);
+      throw invalidFields(checked.errors);
     }
+    const { names } = checked;
     // The slow scrypt work happens before the transaction.
     const pinHash = await this.pinHasher.hash(pin);
     const refresh = this.tokens.newRefreshSecret();
@@ -607,8 +603,8 @@ export class MobileAuthService {
         data: [
           {
             phone: verification.phone,
-            firstName: names.firstName!,
-            lastName: names.lastName!,
+            firstName: names.firstName,
+            lastName: names.lastName,
             pinHash,
           },
         ],
