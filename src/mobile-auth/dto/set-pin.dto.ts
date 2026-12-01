@@ -1,11 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, Length, ValidateIf } from 'class-validator';
+import { Allow, IsOptional, IsString, Length } from 'class-validator';
 import { Trim } from '../../common/validation/trim.js';
 import { IsDevicePublicKey } from '../device-key.js';
 import { IsPin } from '../pin.js';
-
-// Not @IsOptional(): it lets null through (F-38); a new phone needs both.
-const sent = (_: object, value: unknown) => value !== undefined;
 
 export class SetPinDto {
   @ApiProperty({
@@ -47,25 +44,24 @@ export class SetPinDto {
   })
   deviceName?: string;
 
+  // Checked only at sign-up, by the service (checkSignUpNames): an existing
+  // user keeps their names, whatever is sent here.
   @ApiPropertyOptional({
     description:
-      'Inscription (`registered: false` à la vérification) : le prénom, obligatoire. Ignoré pour un utilisateur existant, qui garde ses noms.',
+      'Inscription seulement (`registered: false` à la vérification) : le prénom, obligatoire, 1 à 100 caractères. Ignoré pour un utilisateur existant, quelle que soit la valeur.',
     example: 'Fanta',
+    type: String,
   })
-  @ValidateIf(sent)
-  @Trim()
-  @IsString({ message: 'Le prénom est requis' })
-  @Length(1, 100, { message: 'Le prénom doit contenir 1 à 100 caractères' })
-  firstName?: string;
+  // @Allow: kept by the whitelist, never checked here.
+  @Allow()
+  firstName?: unknown;
 
   @ApiPropertyOptional({
     description:
-      'Inscription : le nom, obligatoire. Ignoré pour un utilisateur existant.',
+      'Inscription seulement : le nom, obligatoire, 1 à 100 caractères. Ignoré pour un utilisateur existant, quelle que soit la valeur.',
     example: 'Keita',
+    type: String,
   })
-  @ValidateIf(sent)
-  @Trim()
-  @IsString({ message: 'Le nom est requis' })
-  @Length(1, 100, { message: 'Le nom doit contenir 1 à 100 caractères' })
-  lastName?: string;
+  @Allow()
+  lastName?: unknown;
 }
