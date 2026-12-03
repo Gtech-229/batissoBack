@@ -1,7 +1,7 @@
-/** Every send waits at most this long for Green API. */
 import { Logger } from '@nestjs/common';
 import type { SendOptions } from './sms-sender.js';
 
+/** Every send waits at most this long for Green API. */
 export const GREEN_API_TIMEOUT_MS = 10_000;
 
 /** The copy button's label (Green API allows 25 characters). */

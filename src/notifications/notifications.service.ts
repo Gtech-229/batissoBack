@@ -509,10 +509,6 @@ export class NotificationsService {
   }
 
   /**
-   * The rows telling the customer the store's manager closed their account
-   * (28): in-app, SMS and push, like a suspension. Never the reason.
-   */
-  /**
    * The rows of a manager's debt reminder (31): in-app, SMS, and push, as for
    * every money notice. Not linked to an operation.
    */
@@ -545,6 +541,10 @@ export class NotificationsService {
     );
   }
 
+  /**
+   * The rows telling the customer the store's manager closed their account
+   * (28): in-app, SMS and push, like a suspension. Never the reason.
+   */
   async recordAccountClosedByStore(
     tx: Prisma.TransactionClient,
     event: {
