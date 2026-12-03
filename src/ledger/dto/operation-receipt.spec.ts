@@ -74,6 +74,7 @@ const operation: OperationWithReceipt = {
     closedAt: null,
     closedById: null,
     closedReason: null,
+    lastDebtReminderAt: null,
     inactivityRemindedAt: null,
     statusChangedAt: null,
     statusChangedById: null,

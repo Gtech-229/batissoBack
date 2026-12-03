@@ -4,6 +4,7 @@ import {
   accountClosedByStoreMessage,
   accountStatusMessage,
   cancellationRequestedMessage,
+  debtReminderMessage,
   carryOverMessage,
   correctionMessage,
   depositMessage,
@@ -168,6 +169,31 @@ describe('orderAwaitingCustomerMessage', () => {
     expect(
       orderAwaitingCustomerMessage({ ...order, owed: null }).body,
     ).not.toMatch(/crédit/);
+  });
+});
+
+describe('debtReminderMessage', () => {
+  const message = debtReminderMessage({
+    firstName: 'Fanta',
+    lastName: 'Keita',
+    accountNumber: 'C-000123',
+    storeName: 'Quincaillerie du Carrefour',
+    storePhone: '+22320220000',
+    owed: 50000n,
+    currencyCode: 'XOF',
+  });
+
+  it('gives the agreed French title and body (31)', () => {
+    expect(message).toEqual({
+      title: 'Rappel de remboursement',
+      body: 'Bonjour Fanta Keita, votre compte C-000123 chez Quincaillerie du Carrefour doit encore 50 000 XOF après un achat à crédit. Vous pouvez rembourser en déposant en magasin. Contact : +22320220000.',
+    });
+  });
+
+  it('never claims the money is "sécurisé" or "garanti", and fits the columns', () => {
+    expect(message.body.toLowerCase()).not.toMatch(/sécuris|garanti/);
+    expect(message.title.length).toBeLessThanOrEqual(100);
+    expect(message.body.length).toBeLessThanOrEqual(500);
   });
 });
 

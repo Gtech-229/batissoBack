@@ -128,3 +128,30 @@ export function phoneNotOfStoreCountry(): ConflictException {
     error: 'PHONE_NOT_OF_STORE_COUNTRY',
   });
 }
+
+/** A manager never reminds themselves of a debt (31). */
+export function ownAccountReminder(): ConflictException {
+  return new ConflictException({
+    message: 'Vous ne pouvez pas vous envoyer un rappel de dette',
+    error: 'OWN_ACCOUNT',
+  });
+}
+
+/** Nothing owed: no reminder to send (31). */
+export function noDebt(): ConflictException {
+  return new ConflictException({
+    message:
+      'Ce client ne doit rien à la quincaillerie : aucun rappel à envoyer',
+    error: 'NO_DEBT',
+  });
+}
+
+/** One reminder per account per 24 hours (31); the message says when. */
+export function reminderTooSoon(next: Date): ConflictException {
+  const two = (value: number) => String(value).padStart(2, '0');
+  const when = `${two(next.getUTCDate())}/${two(next.getUTCMonth() + 1)}/${next.getUTCFullYear()} à ${two(next.getUTCHours())}:${two(next.getUTCMinutes())}`;
+  return new ConflictException({
+    message: `Un rappel a déjà été envoyé à ce client dans les dernières 24 heures : le prochain est possible à partir du ${when} (UTC)`,
+    error: 'REMINDER_TOO_SOON',
+  });
+}

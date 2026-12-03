@@ -320,6 +320,25 @@ export function accountClosedByStoreMessage(closing: {
   };
 }
 
+/**
+ * To the customer: their store's manager reminds them of a credit-order debt
+ * (31). Plain text: names and phone come from the database, never HTML.
+ */
+export function debtReminderMessage(reminder: {
+  firstName: string;
+  lastName: string;
+  accountNumber: string;
+  storeName: string;
+  storePhone: string;
+  owed: bigint;
+  currencyCode: string;
+}): NotificationMessage {
+  return {
+    title: 'Rappel de remboursement',
+    body: `Bonjour ${reminder.firstName} ${reminder.lastName}, votre compte ${reminder.accountNumber} chez ${reminder.storeName} doit encore ${groupThousands(reminder.owed)} ${reminder.currencyCode} après un achat à crédit. Vous pouvez rembourser en déposant en magasin. Contact : ${reminder.storePhone}.`,
+  };
+}
+
 /** To the user: their security answers just reset their access (14b). */
 export function accessRecoveredMessage(): NotificationMessage {
   return {

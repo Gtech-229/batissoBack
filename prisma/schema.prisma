@@ -181,6 +181,8 @@ enum ActivityAction {
   ACCOUNT_CLOSED
   /// A closed account reopened: the customer joined again (28).
   ACCOUNT_REOPENED
+  /// A manager reminded a customer of a credit-order debt (31).
+  DEBT_REMINDER_SENT
 }
 
 enum AccountStatus {
@@ -570,6 +572,9 @@ model Account {
   closedById           String?       @db.Uuid
   /// The manager's reason; null when the customer left. Never for the customer.
   closedReason         String?       @db.VarChar(500)
+  /// The last debt reminder a manager sent (31); at most one per 24 hours.
+  /// Staff only.
+  lastDebtReminderAt   DateTime?
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
 
@@ -1071,6 +1076,8 @@ enum NotificationType {
   ACCOUNT_CLOSED_BY_STORE
   /// A manager carried over the notebook balance (30).
   CARRY_OVER_RECORDED
+  /// A manager reminded the customer of a credit-order debt (31).
+  DEBT_REMINDER
 }
 
 enum NotificationChannel {
