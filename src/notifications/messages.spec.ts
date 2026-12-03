@@ -4,6 +4,7 @@ import {
   accountClosedByStoreMessage,
   accountStatusMessage,
   cancellationRequestedMessage,
+  debtReminderMessage,
   carryOverMessage,
   correctionMessage,
   depositMessage,
@@ -168,6 +169,86 @@ describe('orderAwaitingCustomerMessage', () => {
     expect(
       orderAwaitingCustomerMessage({ ...order, owed: null }).body,
     ).not.toMatch(/crédit/);
+  });
+});
+
+describe('debtReminderMessage', () => {
+  const message = debtReminderMessage({
+    firstName: 'Fanta',
+    lastName: 'Keita',
+    accountNumber: 'C-000123',
+    storeName: 'Quincaillerie du Carrefour',
+    storePhone: '+22320220000',
+    owed: 50000n,
+    currencyCode: 'XOF',
+  });
+
+  it('gives the agreed French title and body (31)', () => {
+    expect(message).toEqual({
+      title: 'Rappel de remboursement',
+      body: 'Bonjour Fanta Keita, votre compte C-000123 chez Quincaillerie du Carrefour doit encore 50 000 XOF après un achat à crédit. Vous pouvez rembourser en déposant en magasin. Contact : +22320220000.',
+    });
+  });
+
+  it('never claims the money is "sécurisé" or "garanti", and fits the columns', () => {
+    expect(message.body.toLowerCase()).not.toMatch(/sécuris|garanti/);
+    expect(message.title.length).toBeLessThanOrEqual(100);
+    expect(message.body.length).toBeLessThanOrEqual(500);
+  });
+});
+
+describe('debtReminderMessage limits (F-117)', () => {
+  const reminder = {
+    firstName: 'Fanta',
+    lastName: 'Keita',
+    accountNumber: 'C-000123',
+    storeName: 'Quincaillerie du Carrefour',
+    storePhone: '+22320220000',
+    owed: 50000n,
+    currencyCode: 'XOF',
+  };
+
+  it('fits the 500-character body with the longest names, cut with "…"', () => {
+    const { body } = debtReminderMessage({
+      ...reminder,
+      firstName: 'F'.repeat(100),
+      lastName: 'K'.repeat(100),
+      storeName: 'Q'.repeat(150),
+      storePhone: '+'.padEnd(20, '9'),
+      owed: 9_999_999_999_999_999_999n,
+    });
+
+    expect(body.length).toBeLessThanOrEqual(500);
+    expect(body).toContain(`Bonjour ${'F'.repeat(59)}…, votre compte`);
+    expect(body).toContain(`chez ${'Q'.repeat(79)}… doit encore`);
+  });
+
+  it('keeps a full name of 60 characters and a store name of 80 whole', () => {
+    const firstName = 'F'.repeat(30);
+    const lastName = 'K'.repeat(29);
+    const storeName = 'Q'.repeat(80);
+
+    const { body } = debtReminderMessage({
+      ...reminder,
+      firstName,
+      lastName,
+      storeName,
+    });
+
+    expect(body).toContain(`Bonjour ${firstName} ${lastName}, votre`);
+    expect(body).toContain(`chez ${storeName} doit`);
+    expect(body).not.toContain('…');
+  });
+
+  it('keeps or drops an emoji at the cut whole, never splitting it', () => {
+    const { body } = debtReminderMessage({
+      ...reminder,
+      firstName: 'F'.repeat(57) + '😀😀',
+      lastName: 'Keita',
+    });
+
+    expect(body).toContain(`Bonjour ${'F'.repeat(57)}😀😀…, votre`);
+    expect(body).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
   });
 });
 

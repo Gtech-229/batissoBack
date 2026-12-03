@@ -33,6 +33,8 @@ export class MyAccount extends OmitType(AccountDetail, [
   'statusReason',
   // Staff only too (28): the customer sees who closed it, never why.
   'closedReason',
+  // Staff only (31): when the manager last sent a debt reminder.
+  'lastDebtReminderAt',
 ] as const) {
   @ApiProperty({
     description: 'Quincaillerie du compte',

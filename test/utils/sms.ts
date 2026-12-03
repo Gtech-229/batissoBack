@@ -1,15 +1,15 @@
-import type { SmsSender } from '../../src/sms/sms-sender.js';
+import type { SendOptions, SmsSender } from '../../src/sms/sms-sender.js';
 
 /**
  * Keeps every SMS instead of sending it, so a test can read the codes. `mode`
  * simulates a provider that fails (`reject`) or never answers (`hang`).
  */
 export class CapturingSmsSender implements SmsSender {
-  messages: { phone: string; text: string }[] = [];
+  messages: { phone: string; text: string; options?: SendOptions }[] = [];
   mode: 'deliver' | 'reject' | 'hang' = 'deliver';
 
-  send(phone: string, text: string): Promise<void> {
-    this.messages.push({ phone, text });
+  send(phone: string, text: string, options?: SendOptions): Promise<void> {
+    this.messages.push({ phone, text, ...(options ? { options } : {}) });
     switch (this.mode) {
       case 'reject':
         return Promise.reject(new Error('Provider unavailable'));

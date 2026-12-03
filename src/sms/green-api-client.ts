@@ -1,5 +1,13 @@
 /** Every send waits at most this long for Green API. */
+import { Logger } from '@nestjs/common';
+import type { SendOptions } from './sms-sender.js';
+
 export const GREEN_API_TIMEOUT_MS = 10_000;
+
+/** The copy button's label (Green API allows 25 characters). */
+export const COPY_BUTTON_TEXT = 'Copier le code';
+
+const logger = new Logger('GreenApi');
 
 /**
  * A failed WhatsApp send (25c). Its message holds only the cause, never the
@@ -180,12 +188,19 @@ function preSwitchNumber(
  * is first checked (`checkWhatsapp`): the new ID, then the pre-switch one
  * when it is the same subscriber's; the text goes to the first that has an
  * account, and nowhere when none has one. One deadline covers every call.
+ *
+ * With `options.copyCode`, the text goes with a "Copier le code" button
+ * (`sendInteractiveButtons`, beta at Green API). When Green API refuses it
+ * (an HTTP error answer), the same text goes as a plain message. A timeout,
+ * a network error or an unreadable answer is not retried: the button message
+ * may have arrived, and a code must not arrive twice.
  */
 export async function sendGreenApiMessage(
   credentials: GreenApiCredentials,
   phone: string,
   text: string,
   fetchFn: FetchFunction = fetch,
+  options: SendOptions = {},
 ): Promise<void> {
   const { instanceId, token } = credentials;
   const base = `https://${instanceId.slice(0, 4)}.api.greenapi.com/waInstance${instanceId}`;
@@ -196,11 +211,44 @@ export async function sendGreenApiMessage(
   const chatNumber = await whatsappNumber(phone.replace(/^\+/, ''), (number) =>
     call('checkWhatsapp', { phoneNumber: Number(number) }, 'check '),
   );
-  const sent = await call(
-    'sendMessage',
-    { chatId: `${chatNumber}@c.us`, message: text },
-    '',
-  );
+  const chatId = `${chatNumber}@c.us`;
+  const plain = () => call('sendMessage', { chatId, message: text }, '');
+  let sent: unknown;
+  if (options.copyCode === undefined) {
+    sent = await plain();
+  } else {
+    try {
+      sent = await call(
+        'sendInteractiveButtons',
+        {
+          chatId,
+          body: text,
+          buttons: [
+            {
+              type: 'copy',
+              buttonId: '1',
+              buttonText: COPY_BUTTON_TEXT,
+              copyCode: options.copyCode,
+            },
+          ],
+        },
+        '',
+      );
+    } catch (error) {
+      // Only a clear refusal falls back: the message did not go out.
+      if (
+        !(error instanceof WhatsappSendError) ||
+        !error.reason.startsWith('HTTP ')
+      ) {
+        throw error;
+      }
+      // The kind only: never the number, the code or the token.
+      logger.warn(
+        `Green API refused the copy button (${error.reason}): sent as plain text`,
+      );
+      sent = await plain();
+    }
+  }
   const idMessage = (sent as { idMessage?: unknown } | null)?.idMessage;
   if (typeof idMessage !== 'string' || idMessage === '') {
     throw new WhatsappSendError('bad response');
@@ -282,6 +330,7 @@ export type GreenApiSend = (
   credentials: GreenApiCredentials,
   phone: string,
   text: string,
+  options?: SendOptions,
 ) => Promise<void>;
 
 /** Injection token: `@Inject(GREEN_API_SEND) send: GreenApiSend`. */

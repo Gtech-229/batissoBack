@@ -123,6 +123,7 @@ describe('Customer accounts (e2e)', () => {
           hasIdPhoto: false,
           statusReason: null,
           closedReason: null,
+          lastDebtReminderAt: null,
         });
         const body = response.body as {
           id: string;

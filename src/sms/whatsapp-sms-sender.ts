@@ -1,6 +1,6 @@
 import type { WhatsappSettingsService } from '../whatsapp-settings/whatsapp-settings.service.js';
 import type { GreenApiSend } from './green-api-client.js';
-import type { SmsSender } from './sms-sender.js';
+import type { SendOptions, SmsSender } from './sms-sender.js';
 
 /**
  * The SMS interface's sender (25c): every message (sign-in and sign-up codes,
@@ -20,11 +20,16 @@ export class WhatsappSmsSender implements SmsSender {
     private readonly sendWhatsapp: GreenApiSend,
   ) {}
 
-  async send(phone: string, text: string): Promise<void> {
+  async send(
+    phone: string,
+    text: string,
+    options?: SendOptions,
+  ): Promise<void> {
     const credentials = await this.settings.deliveryCredentials();
     if (!credentials) {
+      // The console sender has no button: the text holds the code.
       return this.fallback.send(phone, text);
     }
-    return this.sendWhatsapp(credentials, phone, text);
+    return this.sendWhatsapp(credentials, phone, text, options);
   }
 }

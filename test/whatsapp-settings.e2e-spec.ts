@@ -10,6 +10,7 @@ import {
   WhatsappSendError,
   type GreenApiCredentials,
 } from '../src/sms/green-api-client.js';
+import type { SendOptions } from '../src/sms/sms-sender.js';
 import { WHATSAPP_TEST_MESSAGE } from '../src/whatsapp-settings/dto/whatsapp-settings.dto.js';
 import { TokenCipher } from '../src/whatsapp-settings/token-cipher.js';
 import { createAdmin, TEST_PASSWORD } from './utils/admins.js';
@@ -28,10 +29,16 @@ describe('WhatsApp settings (e2e, 25b and 25c)', () => {
       credentials: GreenApiCredentials;
       phone: string;
       text: string;
+      options?: SendOptions;
     }[],
     failure: null as Error | null,
-    send(credentials: GreenApiCredentials, phone: string, text: string) {
-      greenApi.calls.push({ credentials, phone, text });
+    send(
+      credentials: GreenApiCredentials,
+      phone: string,
+      text: string,
+      options?: SendOptions,
+    ) {
+      greenApi.calls.push({ credentials, phone, text, options });
       return greenApi.failure
         ? Promise.reject(greenApi.failure)
         : Promise.resolve();
@@ -565,6 +572,9 @@ describe('WhatsApp settings (e2e, 25b and 25c)', () => {
         phone: '+22376000000',
       });
       expect(greenApi.calls[0].text).toMatch(/\b\d{6}\b/);
+      // The same code rides the "Copier le code" button.
+      const code = /\b(\d{6})\b/.exec(greenApi.calls[0].text)?.[1];
+      expect(greenApi.calls[0].options).toEqual({ copyCode: code });
     });
 
     it('goes the old way while WhatsApp is off', async () => {

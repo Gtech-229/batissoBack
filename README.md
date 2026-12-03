@@ -608,6 +608,14 @@ Correcting a deposit that repaid a debt brings that debt back, up to what it
 repaid. Cancelling a paid credit order after its debit cancels the debt it
 created.
 
+The **manager** can remind a customer who owes:
+`POST /api/v1/stores/:storeId/accounts/:accountId/debt-reminder` (no body)
+sends a fixed message (customer name, account, amount owed, store name and
+phone) by SMS, in the app and by push, and answers `{ sentAt, amountOwed,
+nextReminderAt }`. At most one reminder per account every 24 hours (409
+`REMINDER_TOO_SOON`, the message gives the next possible time); 409 `NO_DEBT`
+when nothing is owed. The staff account detail shows `lastDebtReminderAt`.
+
 Once the store's delivery delay has passed since they confirmed (30 days by
 default), a customer whose paid order is still not delivered can ask to cancel
 it: `POST /api/v1/me/accounts/:accountId/orders/:orderId/cancellation-request`

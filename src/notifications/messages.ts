@@ -320,6 +320,42 @@ export function accountClosedByStoreMessage(closing: {
   };
 }
 
+/**
+ * To the customer: their store's manager reminds them of a credit-order debt
+ * (31). Plain text: names and phone come from the database, never HTML.
+ */
+export function debtReminderMessage(reminder: {
+  firstName: string;
+  lastName: string;
+  accountNumber: string;
+  storeName: string;
+  storePhone: string;
+  owed: bigint;
+  currencyCode: string;
+}): NotificationMessage {
+  // Bounded, so the longest names still fit the 500-character body (F-117).
+  const customer = clipped(`${reminder.firstName} ${reminder.lastName}`, 60);
+  const store = clipped(reminder.storeName, 80);
+  return {
+    title: 'Rappel de remboursement',
+    body: `Bonjour ${customer}, votre compte ${reminder.accountNumber} chez ${store} doit encore ${groupThousands(reminder.owed)} ${reminder.currencyCode} après un achat à crédit. Vous pouvez rembourser en déposant en magasin. Contact : ${reminder.storePhone}.`,
+  };
+}
+
+/**
+ * `text` cut to `max` characters with "…" when longer. Counted in code
+ * points, so an emoji is kept or dropped whole, never split (as F-18).
+ */
+function clipped(text: string, max: number): string {
+  const characters = Array.from(text);
+  return characters.length <= max
+    ? text
+    : `${characters
+        .slice(0, max - 1)
+        .join('')
+        .trimEnd()}…`;
+}
+
 /** To the user: their security answers just reset their access (14b). */
 export function accessRecoveredMessage(): NotificationMessage {
   return {

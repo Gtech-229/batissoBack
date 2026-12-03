@@ -29,6 +29,7 @@ import {
   accountClosedByStoreMessage,
   accountStatusMessage,
   cancellationRequestedMessage,
+  debtReminderMessage,
   carryOverMessage,
   deliveryOverdueMessage,
   inactivityReminderMessage,
@@ -511,6 +512,39 @@ export class NotificationsService {
    * The rows telling the customer the store's manager closed their account
    * (28): in-app, SMS and push, like a suspension. Never the reason.
    */
+  /**
+   * The rows of a manager's debt reminder (31): in-app, SMS, and push, as for
+   * every money notice. Not linked to an operation.
+   */
+  async recordDebtReminder(
+    tx: Prisma.TransactionClient,
+    event: {
+      customerId: string;
+      storeId: string;
+      firstName: string;
+      lastName: string;
+      accountNumber: string;
+      storeName: string;
+      storePhone: string;
+      owed: bigint;
+      currencyCode: string;
+    },
+  ): Promise<string[]> {
+    const { title, body } = debtReminderMessage(event);
+    return this.writeRows(
+      tx,
+      {
+        userId: event.customerId,
+        storeId: event.storeId,
+        operationId: null,
+        type: NotificationType.DEBT_REMINDER,
+        title,
+        body,
+      },
+      { sms: true },
+    );
+  }
+
   async recordAccountClosedByStore(
     tx: Prisma.TransactionClient,
     event: {

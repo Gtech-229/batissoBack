@@ -8,9 +8,18 @@
  * client could still make the platform pay for SMS across whole number ranges. Add a global or per-IP limit, or the provider's fraud
  * controls, first.
  */
+/** Extras a sender may use; a sender that cannot simply ignores them. */
+export interface SendOptions {
+  /**
+   * A code the message carries (sign-in, purchase): WhatsApp shows it with a
+   * "Copier le code" button. The text still holds it.
+   */
+  copyCode?: string;
+}
+
 export interface SmsSender {
   /** `phone` is in E.164; `text` is the full French message. */
-  send(phone: string, text: string): Promise<void>;
+  send(phone: string, text: string, options?: SendOptions): Promise<void>;
 }
 
 /**

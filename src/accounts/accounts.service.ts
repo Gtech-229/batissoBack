@@ -39,6 +39,9 @@ import {
   accountExists,
   accountNotEmpty,
   accountNotFound,
+  noDebt,
+  ownAccountReminder,
+  reminderTooSoon,
   disputeInProgress,
   OPENING_REFUSAL,
   orderInProgress,
@@ -58,6 +61,10 @@ import {
   type ListAccountsQueryDto,
 } from './dto/list-accounts.dto.js';
 import { toMyAccount, type MyAccount } from './dto/my-account.js';
+import {
+  DEBT_REMINDER_INTERVAL_MS,
+  type DebtReminderResult,
+} from './dto/debt-reminder.js';
 import type { JoinStoreDto } from './dto/join-store.dto.js';
 import type { OpenAccountDto } from './dto/open-account.dto.js';
 import { toStorePreview, type StorePreview } from './dto/store-preview.js';
@@ -294,6 +301,109 @@ export class AccountsService {
     });
     void this.notifications.dispatch(toNotify);
     return detail;
+  }
+
+  /**
+   * A manager reminds a customer of a credit-order debt (31): a fixed message
+   * by SMS, in the app and by push, at most once per account per 24 hours.
+   * The store `FOR SHARE` (not closed), then the account `FOR UPDATE`: two
+   * reminders sent together run one after the other, and the second sees the
+   * first's time.
+   */
+  async remindDebt(
+    store: CurrentStoreContext,
+    actor: AuthenticatedUser,
+    accountId: string,
+  ): Promise<DebtReminderResult> {
+    const { result, toNotify } = await this.prisma.$transaction(async (tx) => {
+      await lockStoreNotClosed(tx, store.storeId);
+      const [account] = await tx.$queryRaw<
+        {
+          customerId: string;
+          number: string;
+          currencyCode: string;
+          status: AccountStatus;
+          lastDebtReminderAt: Date | null;
+        }[]
+      >`SELECT "customerId", "number", "currencyCode", "status", "lastDebtReminderAt"
+        FROM "accounts"
+        WHERE "id" = ${accountId}::uuid AND "storeId" = ${store.storeId}::uuid
+        FOR UPDATE`;
+      if (!account) {
+        throw accountNotFound();
+      }
+      if (account.customerId === actor.userId) {
+        throw ownAccountReminder();
+      }
+      if (account.status === AccountStatus.CLOSED) {
+        throw accountClosed();
+      }
+      // The debt (29), read under the account lock.
+      const unassigned = await tx.goal.findFirstOrThrow({
+        where: { accountId, isSystem: true },
+        select: { balance: true },
+      });
+      const owed = debtOf(unassigned.balance);
+      if (owed === 0n) {
+        throw noDebt();
+      }
+      const now = new Date();
+      if (account.lastDebtReminderAt !== null) {
+        const next = new Date(
+          account.lastDebtReminderAt.getTime() + DEBT_REMINDER_INTERVAL_MS,
+        );
+        if (now < next) {
+          throw reminderTooSoon(next);
+        }
+      }
+
+      await tx.account.update({
+        where: { id: accountId },
+        data: { lastDebtReminderAt: now },
+      });
+      await tx.activityLog.create({
+        data: {
+          storeId: store.storeId,
+          userId: actor.userId,
+          action: ActivityAction.DEBT_REMINDER_SENT,
+          newValue: {
+            accountId,
+            number: account.number,
+            amountOwed: formatAmount(owed),
+          },
+          device: actor.deviceId,
+        },
+      });
+      const context = await tx.account.findUniqueOrThrow({
+        where: { id: accountId },
+        select: {
+          customer: { select: { firstName: true, lastName: true } },
+          store: { select: { name: true, phone: true } },
+        },
+      });
+      const ids = await this.notifications.recordDebtReminder(tx, {
+        customerId: account.customerId,
+        storeId: store.storeId,
+        firstName: context.customer.firstName,
+        lastName: context.customer.lastName,
+        accountNumber: account.number,
+        storeName: context.store.name,
+        storePhone: context.store.phone,
+        owed,
+        currencyCode: account.currencyCode,
+      });
+      return {
+        result: {
+          sentAt: now,
+          amountOwed: formatAmount(owed),
+          nextReminderAt: new Date(now.getTime() + DEBT_REMINDER_INTERVAL_MS),
+        },
+        toNotify: ids,
+      };
+    });
+    // After the commit, without waiting: the answer never depends on a provider.
+    void this.notifications.dispatch(toNotify);
+    return result;
   }
 
   /**

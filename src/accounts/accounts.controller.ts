@@ -35,6 +35,7 @@ import { StatusReasonDto } from '../stores/dto/status-reason.dto.js';
 import { invalidAccountId } from './accounts.errors.js';
 import { AccountsService } from './accounts.service.js';
 import { AccountDetail } from './dto/account-detail.js';
+import { DebtReminderResult } from './dto/debt-reminder.js';
 import {
   AccountSummary,
   ListAccountsQueryDto,
@@ -230,5 +231,44 @@ export class AccountsController {
     @Body() body: StatusReasonDto,
   ): Promise<AccountDetail> {
     return this.accounts.close(store, actor, accountId, body.reason);
+  }
+
+  /**
+   * @description Remind a customer of what they owe after a credit order: a fixed message by SMS, in the app and by push, at most once per account per 24 hours
+   * @route POST /api/v1/stores/:storeId/accounts/:accountId/debt-reminder
+   * @access Store manager only (mobile session)
+   * @param storeId the store
+   * @param accountId the account
+   * @returns 200 DebtReminderResult; 403 STORE_ROLE_REQUIRED; 404; 409 NO_DEBT, REMINDER_TOO_SOON, OWN_ACCOUNT, ACCOUNT_CLOSED, STORE_CLOSED
+   */
+  @Post(':accountId/debt-reminder')
+  @HttpCode(HttpStatus.OK)
+  @StoreRoles(['MANAGER'])
+  @ApiOperation({
+    summary: 'Rappeler sa dette à un client',
+    description:
+      'Envoie au client qui doit de l’argent après un achat à crédit un message fixe : son nom, le numéro du compte, le montant dû, la quincaillerie et son téléphone. Par SMS, dans l’application et par push. Au plus un rappel par compte toutes les 24 heures ; la date du dernier figure dans le détail du compte (`lastDebtReminderAt`). Gérant seulement, jamais sur son propre compte ; pas sur un compte fermé ni dans une quincaillerie fermée. Un compte suspendu peut recevoir un rappel.',
+  })
+  @ApiParam({ name: 'accountId', description: 'Identifiant du compte' })
+  @ApiOkResponse({ description: 'Rappel envoyé', type: DebtReminderResult })
+  @ApiBadRequestResponse({
+    description: 'Identifiant de quincaillerie ou de compte invalide',
+    type: ErrorResponse,
+  })
+  @ApiForbiddenResponse({
+    description: 'Réservé au gérant (`STORE_ROLE_REQUIRED`)',
+    type: ErrorResponse,
+  })
+  @ApiConflictResponse({
+    description:
+      'Le client ne doit rien (`NO_DEBT`) ; un rappel déjà envoyé dans les dernières 24 heures (`REMINDER_TOO_SOON`, le message donne l’heure du prochain possible) ; votre propre compte (`OWN_ACCOUNT`) ; compte fermé (`ACCOUNT_CLOSED`) ; quincaillerie fermée (`STORE_CLOSED`)',
+    type: ErrorResponse,
+  })
+  remindDebt(
+    @CurrentStore() store: CurrentStoreContext,
+    @Param('accountId', AccountIdPipe) accountId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<DebtReminderResult> {
+    return this.accounts.remindDebt(store, actor, accountId);
   }
 }

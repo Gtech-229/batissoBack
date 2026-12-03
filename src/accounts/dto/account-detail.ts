@@ -292,6 +292,15 @@ export class AccountDetail {
   closedReason: string | null;
 
   @ApiProperty({
+    description:
+      'Dernier rappel de dette envoyé par le gérant (31), ou `null` ; un nouveau rappel est possible 24 heures après. Pour le personnel seulement.',
+    type: Date,
+    nullable: true,
+    example: null,
+  })
+  lastDebtReminderAt: Date | null;
+
+  @ApiProperty({
     description: 'Date d’ouverture',
     example: '2026-10-14T10:00:00.000Z',
   })
@@ -433,6 +442,7 @@ export function toAccountDetail(
     hasIdPhoto: account.idPhotoPath !== null,
     statusReason: reasonFor(account, viewerId),
     closedReason: closedReasonFor(account, viewerId),
+    lastDebtReminderAt: account.lastDebtReminderAt,
   };
 }
 
@@ -445,7 +455,11 @@ export function toAccountFields(
   },
 ): Omit<
   AccountDetail,
-  'openedBy' | 'hasIdPhoto' | 'statusReason' | 'closedReason'
+  | 'openedBy'
+  | 'hasIdPhoto'
+  | 'statusReason'
+  | 'closedReason'
+  | 'lastDebtReminderAt'
 > {
   return {
     id: account.id,

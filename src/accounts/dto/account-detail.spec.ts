@@ -74,6 +74,7 @@ const account = (
   closedAt: null,
   closedById: null,
   closedReason: null,
+  lastDebtReminderAt: null,
   createdAt: new Date('2026-10-14T10:00:00.000Z'),
   updatedAt: new Date('2026-10-14T10:00:00.000Z'),
   customer: user('1', 'Fanta'),
