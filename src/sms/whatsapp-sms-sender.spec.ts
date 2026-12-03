@@ -24,8 +24,31 @@ describe('WhatsappSmsSender', () => {
 
     await sender.send(PHONE, TEXT);
 
-    expect(sendWhatsapp).toHaveBeenCalledWith(CREDENTIALS, PHONE, TEXT);
+    expect(sendWhatsapp).toHaveBeenCalledWith(
+      CREDENTIALS,
+      PHONE,
+      TEXT,
+      undefined,
+    );
     expect(fallback.send).not.toHaveBeenCalled();
+  });
+
+  it('passes the code to copy on to Green API', async () => {
+    const { sender, sendWhatsapp } = setup(CREDENTIALS);
+
+    await sender.send(PHONE, TEXT, { copyCode: '123456' });
+
+    expect(sendWhatsapp).toHaveBeenCalledWith(CREDENTIALS, PHONE, TEXT, {
+      copyCode: '123456',
+    });
+  });
+
+  it('sends the plain text to the console sender, which has no button', async () => {
+    const { sender, fallback } = setup(null);
+
+    await sender.send(PHONE, TEXT, { copyCode: '123456' });
+
+    expect(fallback.send).toHaveBeenCalledWith(PHONE, TEXT);
   });
 
   it('goes the old way (console sender) when WhatsApp is not usable', async () => {

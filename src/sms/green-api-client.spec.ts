@@ -1,4 +1,5 @@
 import {
+  COPY_BUTTON_TEXT,
   GREEN_API_TIMEOUT_MS,
   sendFailureKind,
   sendGreenApiMessage,
@@ -482,4 +483,148 @@ describe('sendGreenApiMessage: Ivorian prefix must match the old operator (F-100
       expect(fetchFn).toHaveBeenCalledTimes(1);
     },
   );
+});
+
+describe('sendGreenApiMessage with a copy button', () => {
+  const COPY = { copyCode: '123456' };
+  /** Answers each call in turn; records the method and the body. */
+  function sequence(...answers: (() => Promise<Response>)[]) {
+    let next = 0;
+    const fetchFn = fakeFetch(() => answers[next++]());
+    const made = () =>
+      (fetchFn.mock.calls as [string, RequestInit][]).map(([url, init]) => ({
+        method: url.split('/').at(-2),
+        body: JSON.parse(init.body as string) as unknown,
+      }));
+    return { fetchFn, made };
+  }
+
+  it('sends the text with a "Copier le code" button', async () => {
+    const { fetchFn, made } = sequence(() => json(200, { idMessage: 'id' }));
+
+    await sendGreenApiMessage(CREDENTIALS, PHONE, TEXT, fetchFn, COPY);
+
+    const [url] = fetchFn.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(
+      `https://7103.api.greenapi.com/waInstance7103123456/sendInteractiveButtons/${CREDENTIALS.token}`,
+    );
+    expect(COPY_BUTTON_TEXT.length).toBeLessThanOrEqual(25);
+    expect(made()).toEqual([
+      {
+        method: 'sendInteractiveButtons',
+        body: {
+          chatId: '22376000000@c.us',
+          body: TEXT,
+          buttons: [
+            {
+              type: 'copy',
+              buttonId: '1',
+              buttonText: 'Copier le code',
+              copyCode: '123456',
+            },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it('sends a plain message, as before, without a code to copy', async () => {
+    const { fetchFn, made } = sequence(() => json(200, { idMessage: 'id' }));
+
+    await sendGreenApiMessage(CREDENTIALS, PHONE, TEXT, fetchFn, {});
+
+    expect(made()).toEqual([
+      {
+        method: 'sendMessage',
+        body: { chatId: '22376000000@c.us', message: TEXT },
+      },
+    ]);
+  });
+
+  it.each([400, 466, 500])(
+    'falls back to the plain text when Green API refuses the button (HTTP %s)',
+    async (status) => {
+      const { fetchFn, made } = sequence(
+        () => json(status, { message: 'refused' }),
+        () => json(200, { idMessage: 'id' }),
+      );
+
+      await sendGreenApiMessage(CREDENTIALS, PHONE, TEXT, fetchFn, COPY);
+
+      expect(made().map(({ method }) => method)).toEqual([
+        'sendInteractiveButtons',
+        'sendMessage',
+      ]);
+      expect(made()[1].body).toEqual({
+        chatId: '22376000000@c.us',
+        message: TEXT,
+      });
+    },
+  );
+
+  it('fails when the plain fallback is refused too', async () => {
+    const { fetchFn } = sequence(
+      () => json(400, {}),
+      () => json(466, {}),
+    );
+
+    await expect(
+      sendGreenApiMessage(CREDENTIALS, PHONE, TEXT, fetchFn, COPY),
+    ).rejects.toMatchObject({ reason: 'HTTP 466' });
+  });
+
+  it.each([
+    [
+      'a timeout',
+      () =>
+        Promise.reject(
+          Object.assign(new Error('timed out'), { name: 'TimeoutError' }),
+        ),
+      'timeout',
+    ],
+    [
+      'a network error',
+      () => Promise.reject(new TypeError('fetch failed')),
+      'network',
+    ],
+    [
+      'an unreadable answer',
+      () => Promise.resolve(new Response('not json', { status: 200 })),
+      'bad response',
+    ],
+    ['an answer without idMessage', () => json(200, {}), 'bad response'],
+  ])(
+    'never sends twice after %s on the button message',
+    async (_, answer, reason) => {
+      const { fetchFn } = sequence(answer, () =>
+        json(200, { idMessage: 'id' }),
+      );
+
+      await expect(
+        sendGreenApiMessage(CREDENTIALS, PHONE, TEXT, fetchFn, COPY),
+      ).rejects.toMatchObject({ reason });
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('still checks a numbering-switch number first, then sends the button', async () => {
+    const { fetchFn, made } = sequence(
+      () => json(200, { existsWhatsapp: true }),
+      () => json(200, { idMessage: 'id' }),
+    );
+
+    await sendGreenApiMessage(
+      CREDENTIALS,
+      '+2250707020304',
+      TEXT,
+      fetchFn,
+      COPY,
+    );
+
+    expect(made().map(({ method }) => method)).toEqual([
+      'checkWhatsapp',
+      'sendInteractiveButtons',
+    ]);
+    expect(made()[1].body).toMatchObject({ chatId: '2250707020304@c.us' });
+  });
 });
