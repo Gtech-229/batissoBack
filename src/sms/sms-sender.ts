@@ -11,8 +11,10 @@
 /** Extras a sender may use; a sender that cannot simply ignores them. */
 export interface SendOptions {
   /**
-   * A code the message carries (sign-in, purchase): WhatsApp shows it with a
-   * "Copier le code" button. The text still holds it.
+   * A code the message carries: WhatsApp shows it with a "Copier le code"
+   * button. The text still holds it. Unused for now: WhatsApp does not show
+   * button messages to numbers with no conversation with the store yet, so
+   * the sign-in and purchase codes go as plain text.
    */
   copyCode?: string;
 }

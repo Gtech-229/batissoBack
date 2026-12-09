@@ -143,15 +143,15 @@ export class ConfirmationCodesService {
     // After the commit, so the code exists before the customer reads it, and
     // not awaited: a slow or failing provider never fails the request; staff
     // can ask again after the cooldown.
-    // The code also rides a "Copier le code" button on WhatsApp.
-    this.sms
-      .send(sent.phone, sent.text, { copyCode: code })
-      .catch((error: unknown) => {
-        const kind = sendFailureKind(error);
-        this.logger.error(
-          `Order code SMS to ${maskPhone(sent.phone)} failed (${kind})`,
-        );
-      });
+    // Plain text, no copy button: WhatsApp never shows Green API's button
+    // messages to a number with no conversation with the store yet (new
+    // customers), although Green API accepts them.
+    this.sms.send(sent.phone, sent.text).catch((error: unknown) => {
+      const kind = sendFailureKind(error);
+      this.logger.error(
+        `Order code SMS to ${maskPhone(sent.phone)} failed (${kind})`,
+      );
+    });
     return { expiresAt: sent.expiresAt };
   }
 

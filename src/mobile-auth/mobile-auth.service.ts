@@ -232,13 +232,13 @@ export class MobileAuthService {
    * never reaches the client; the user can ask for a new code.
    */
   private sendCode(phone: string, code: string): void {
-    // The code also rides a "Copier le code" button on WhatsApp.
-    this.sms
-      .send(phone, codeMessage(code), { copyCode: code })
-      .catch((error: unknown) => {
-        const kind = sendFailureKind(error);
-        this.logger.error(`SMS to ${maskPhone(phone)} failed (${kind})`);
-      });
+    // Plain text, no copy button: WhatsApp never shows Green API's button
+    // messages to a number with no conversation with the store yet (new
+    // customers), although Green API accepts them.
+    this.sms.send(phone, codeMessage(code)).catch((error: unknown) => {
+      const kind = sendFailureKind(error);
+      this.logger.error(`SMS to ${maskPhone(phone)} failed (${kind})`);
+    });
   }
 
   /**
