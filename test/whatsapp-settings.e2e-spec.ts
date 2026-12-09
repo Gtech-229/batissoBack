@@ -572,9 +572,9 @@ describe('WhatsApp settings (e2e, 25b and 25c)', () => {
         phone: '+22376000000',
       });
       expect(greenApi.calls[0].text).toMatch(/\b\d{6}\b/);
-      // The same code rides the "Copier le code" button.
-      const code = /\b(\d{6})\b/.exec(greenApi.calls[0].text)?.[1];
-      expect(greenApi.calls[0].options).toEqual({ copyCode: code });
+      // Plain text, no copy button: WhatsApp does not show button messages
+      // to new customers.
+      expect(greenApi.calls[0].options).toBeUndefined();
     });
 
     it('goes the old way while WhatsApp is off', async () => {

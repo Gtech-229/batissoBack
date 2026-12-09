@@ -136,8 +136,6 @@ describe('Confirming an order with an SMS code (e2e)', () => {
         {
           phone: customer.phone,
           text: `Ikasso : code ${codeOf()} pour confirmer le bon ${order.reference} de 20 000 XOF chez Quincaillerie du Carrefour. Valable 10 minutes. Donnez-le au vendeur seulement pour confirmer cet achat.`,
-          // The same code rides the "Copier le code" button on WhatsApp.
-          options: { copyCode: codeOf() },
         },
       ]);
       const [stored] = await codes(order.id);
