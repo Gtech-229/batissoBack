@@ -1,6 +1,7 @@
 import {
   accessRecoveredMessage,
   accessResetMessage,
+  adminAccessResetMessage,
   accountClosedByStoreMessage,
   accountStatusMessage,
   cancellationRequestedMessage,
@@ -81,6 +82,23 @@ describe('accountStatusMessage', () => {
 
     expect(title.length).toBeLessThanOrEqual(100);
     expect(body.length).toBeLessThanOrEqual(500);
+  });
+});
+
+describe('adminAccessResetMessage (32)', () => {
+  const message = adminAccessResetMessage();
+
+  it('tells the manager the Ikasso team reset their access', () => {
+    expect(message).toEqual({
+      title: 'Accès réinitialisé',
+      body: 'L’équipe Ikasso a réinitialisé votre accès à Ikasso à votre demande. Connectez-vous avec un code SMS et choisissez un nouveau code PIN. Si vous n’avez rien demandé, contactez le support Ikasso.',
+    });
+  });
+
+  it('fits the columns and never claims "sécurisé" or "garanti"', () => {
+    expect(message.title.length).toBeLessThanOrEqual(100);
+    expect(message.body.length).toBeLessThanOrEqual(500);
+    expect(message.body.toLowerCase()).not.toMatch(/sécuris|garanti/);
   });
 });
 

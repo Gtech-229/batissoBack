@@ -263,6 +263,14 @@ export function disputeStoreReplyMessage(dispute: {
   };
 }
 
+/** To a store manager: a platform admin reset their access (32). */
+export function adminAccessResetMessage(): NotificationMessage {
+  return {
+    title: 'Accès réinitialisé',
+    body: 'L’équipe Ikasso a réinitialisé votre accès à Ikasso à votre demande. Connectez-vous avec un code SMS et choisissez un nouveau code PIN. Si vous n’avez rien demandé, contactez le support Ikasso.',
+  };
+}
+
 /** To the user: a manager reset their access (14a). */
 export function accessResetMessage(reset: {
   storeName: string;
