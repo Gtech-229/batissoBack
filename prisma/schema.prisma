@@ -69,6 +69,7 @@ model Admin {
   // Feature 25b: WhatsApp settings this admin last saved, and every change made.
   whatsappSettingsUpdates WhatsappSettings[]
   whatsappSettingsChanges WhatsappSettingsChange[]
+  managerAccessResets     ManagerAccessReset[]
 
   @@map("admins")
 }
@@ -252,24 +253,25 @@ model HardwareStore {
   createdAt              DateTime          @default(now())
   updatedAt              DateTime          @updatedAt
 
-  country         Country            @relation(fields: [countryCode], references: [code], onDelete: Restrict)
-  createdBy       Admin?             @relation("StoreCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  statusChangedBy Admin?             @relation("StoreStatusChangedBy", fields: [statusChangedById], references: [id], onDelete: SetNull)
-  registeredBy    User?              @relation("StoreRegisteredBy", fields: [registeredById], references: [id], onDelete: Restrict)
-  settings        StoreSettings?
-  members         StoreMember[]
-  activityLogs    ActivityLog[]
-  accounts        Account[]
-  operations      Operation[]
-  notifications   Notification[]
-  categories      ArticleCategory[]
-  articles        Article[]
-  materialOrders  MaterialOrder[]
-  disputes        Dispute[]
-  proofs          TransactionProof[]
-  cashClosings    CashClosing[]
-  subscriptions   Subscription[]
-  adminAlerts     AdminAlert[]
+  country             Country              @relation(fields: [countryCode], references: [code], onDelete: Restrict)
+  createdBy           Admin?               @relation("StoreCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  statusChangedBy     Admin?               @relation("StoreStatusChangedBy", fields: [statusChangedById], references: [id], onDelete: SetNull)
+  registeredBy        User?                @relation("StoreRegisteredBy", fields: [registeredById], references: [id], onDelete: Restrict)
+  settings            StoreSettings?
+  members             StoreMember[]
+  activityLogs        ActivityLog[]
+  accounts            Account[]
+  operations          Operation[]
+  notifications       Notification[]
+  categories          ArticleCategory[]
+  articles            Article[]
+  materialOrders      MaterialOrder[]
+  disputes            Dispute[]
+  proofs              TransactionProof[]
+  cashClosings        CashClosing[]
+  subscriptions       Subscription[]
+  adminAlerts         AdminAlert[]
+  managerAccessResets ManagerAccessReset[]
 
   @@index([status, createdAt])
   // Stores of a country (country store counts, filters by country).
@@ -347,6 +349,8 @@ model User {
   updatedAt              DateTime  @updatedAt
 
   memberships         StoreMember[]
+  /// Resets of this manager's access by a platform admin (32).
+  accessResetsByAdmin ManagerAccessReset[]
   registeredStore     HardwareStore?          @relation("StoreRegisteredBy")
   activityLogs        ActivityLog[]
   devices             UserDevice[]
@@ -1337,4 +1341,30 @@ model WhatsappSettingsChange {
 
   @@index([createdAt])
   @@map("whatsapp_settings_changes")
+}
+
+/// A platform admin reset a store manager's access (32): the manager's PIN,
+/// sessions and devices were cleared, the security questions too on request.
+/// The store activity log is authored by mobile users only, so this record
+/// keeps who did it and why. Never updated or deleted.
+model ManagerAccessReset {
+  id                       String   @id @default(uuid(7)) @db.Uuid
+  adminId                  String   @db.Uuid
+  /// The manager whose access was reset.
+  userId                   String   @db.Uuid
+  /// The store the admin reset them for (the reset applies everywhere).
+  storeId                  String   @db.Uuid
+  reason                   String   @db.VarChar(500)
+  securityQuestionsCleared Boolean
+  sessionsRevoked          Int
+  devicesUntrusted         Int
+  createdAt                DateTime @default(now())
+
+  admin Admin         @relation(fields: [adminId], references: [id], onDelete: Restrict)
+  user  User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  store HardwareStore @relation(fields: [storeId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("manager_access_resets")
 }

@@ -24,6 +24,8 @@ export const PERMISSIONS = {
   'alerts.read':
     'Voir les alertes de la plateforme (écarts de solde trouvés la nuit)',
   'alerts.manage': 'Marquer les alertes de la plateforme comme traitées',
+  'managers.access-reset':
+    'Réinitialiser l’accès d’un gérant de quincaillerie (code PIN oublié, téléphone perdu)',
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;

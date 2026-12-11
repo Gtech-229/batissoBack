@@ -26,6 +26,7 @@ import {
 import {
   accessRecoveredMessage,
   accessResetMessage,
+  adminAccessResetMessage,
   accountClosedByStoreMessage,
   accountStatusMessage,
   cancellationRequestedMessage,
@@ -427,6 +428,29 @@ export class NotificationsService {
    * The rows telling a user a manager reset their access (14a): in-app and SMS.
    * Written after the reset cleared the push tokens, so a lost phone gets no push.
    */
+  /**
+   * The rows telling a store manager a platform admin reset their access
+   * (32): in-app, SMS and push, like the counter reset.
+   */
+  async recordAdminAccessReset(
+    tx: Prisma.TransactionClient,
+    event: { userId: string; storeId: string },
+  ): Promise<string[]> {
+    const { title, body } = adminAccessResetMessage();
+    return this.writeRows(
+      tx,
+      {
+        userId: event.userId,
+        storeId: event.storeId,
+        operationId: null,
+        type: NotificationType.ACCESS_RESET,
+        title,
+        body,
+      },
+      { sms: true },
+    );
+  }
+
   async recordAccessReset(
     tx: Prisma.TransactionClient,
     event: { userId: string; storeId: string; storeName: string },
