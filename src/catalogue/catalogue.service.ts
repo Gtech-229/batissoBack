@@ -17,6 +17,8 @@ import { lockStoreNotClosed } from '../store-access/verified-store.js';
 import {
   articleExists,
   articleNotFound,
+  categoryChanged,
+  categoryDeleted,
   categoryExists,
   categoryNotFound,
   nothingToUpdate,
@@ -39,8 +41,11 @@ import {
 import {
   CATEGORIES_ORDER,
   toArticleCategoryView,
+  type ArticleCategoryDetailView,
   type ArticleCategoryView,
   type CategoryNameDto,
+  type DeleteCategoryDto,
+  type DeletedCategoryView,
 } from './dto/article-category.js';
 import {
   toCatalogueArticle,
@@ -60,10 +65,10 @@ type Tx = Prisma.TransactionClient;
 export class CatalogueService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** The store's categories, by name. */
+  /** The store's categories, by name; a deleted one (33) is left out. */
   async categories(storeId: string): Promise<ArticleCategoryView[]> {
     const categories = await this.prisma.articleCategory.findMany({
-      where: { storeId },
+      where: { storeId, deletedAt: null },
       orderBy: [...CATEGORIES_ORDER],
     });
     return categories.map(toArticleCategoryView);
@@ -105,6 +110,7 @@ export class CatalogueService {
       storeId: account.storeId,
       available: true,
       categoryId: query.categoryId,
+      category: { deletedAt: null },
       ...(query.q && {
         name: { contains: escapeLike(query.q), mode: 'insensitive' },
       }),
@@ -178,7 +184,91 @@ export class CatalogueService {
     );
   }
 
-  /** The store's articles by name, filtered by category, availability, or name. */
+  /**
+   * One category of this store with the number of its articles, available or
+   * not: what the app shows before a deletion (33). Another store's category,
+   * or a deleted one, is a 404.
+   */
+  async category(
+    storeId: string,
+    categoryId: string,
+  ): Promise<ArticleCategoryDetailView> {
+    const category = await this.prisma.articleCategory.findFirst({
+      where: { id: categoryId, storeId, deletedAt: null },
+      include: { _count: { select: { articles: true } } },
+    });
+    if (!category) {
+      throw categoryNotFound();
+    }
+    return {
+      id: category.id,
+      name: category.name,
+      createdAt: category.createdAt,
+      articleCount: category._count.articles,
+    };
+  }
+
+  /**
+   * Deletes a category (33, user decision 2026-12-14): the category is hidden,
+   * never erased, and every one of its articles becomes unavailable, so none
+   * is offered for a new order or goal; orders, prices and goals are not
+   * touched. The manager confirms the article count they saw: a different
+   * count refuses, nothing changed. The category stays locked `FOR UPDATE`,
+   * so no article enters it between the count and the update; its articles are
+   * locked too (F-125), so a change already holding one (back on sale, moved
+   * out) finishes first and the count and the update see it. `FOR NO KEY
+   * UPDATE`, not `FOR UPDATE`: no key changes, so the foreign-key checks of
+   * order-line inserts are not blocked (F-128).
+   */
+  async deleteCategory(
+    storeId: string,
+    actor: AuthenticatedUser,
+    categoryId: string,
+    dto: DeleteCategoryDto,
+  ): Promise<DeletedCategoryView> {
+    return this.prisma.$transaction(async (tx) => {
+      await lockStoreNotClosed(tx, storeId);
+      const current = await this.lockCategory(tx, storeId, categoryId);
+      const articles = await tx.$queryRaw<{ id: string }[]>`
+        SELECT "id" FROM "articles"
+        WHERE "categoryId" = ${current.id}::uuid
+        ORDER BY "id"
+        FOR NO KEY UPDATE`;
+      const articleCount = articles.length;
+      if (articleCount !== dto.articleCount) {
+        throw categoryChanged(articleCount);
+      }
+      const { count: articlesMadeUnavailable } = await tx.article.updateMany({
+        where: { categoryId: current.id, available: true },
+        data: { available: false },
+      });
+      const deletedAt = new Date();
+      await tx.articleCategory.update({
+        where: { id: current.id },
+        data: { deletedAt },
+      });
+      // current.id, not the URL's spelling: ids are logged in lowercase.
+      await this.log(tx, storeId, actor, {
+        action: ActivityAction.ARTICLE_CATEGORY_DELETED,
+        oldValue: { categoryId: current.id, name: current.name },
+        newValue: {
+          deletedAt: deletedAt.toISOString(),
+          articlesMadeUnavailable,
+        },
+      });
+      return {
+        id: current.id,
+        name: current.name,
+        deletedAt,
+        articlesMadeUnavailable,
+      };
+    });
+  }
+
+  /**
+   * The store's articles by name, filtered by category, availability, or name.
+   * The articles of a deleted category (33) left the catalogue: not listed.
+   */
   async articles(
     storeId: string,
     query: ListArticlesQueryDto,
@@ -186,6 +276,7 @@ export class CatalogueService {
     const where: Prisma.ArticleWhereInput = {
       storeId,
       categoryId: query.categoryId,
+      category: { deletedAt: null },
       available:
         query.available === undefined ? undefined : query.available === 'true',
       ...(query.q && {
@@ -285,7 +376,14 @@ export class CatalogueService {
       this.prisma.$transaction(async (tx) => {
         await lockStoreNotClosed(tx, storeId);
         const current = await this.lockArticle(tx, storeId, articleId);
-        if (dto.categoryId !== undefined) {
+        // Only a real move checks and locks the target category. Resending
+        // the article's own category takes no category lock, so it cannot
+        // deadlock with a deletion that holds the category and waits for this
+        // article (F-126); the article lock alone orders the two.
+        if (
+          dto.categoryId !== undefined &&
+          dto.categoryId !== current.categoryId
+        ) {
           await this.storeCategory(tx, storeId, dto.categoryId);
         }
         // Only the fields whose value really changes are written and logged.
@@ -398,7 +496,8 @@ export class CatalogueService {
 
   /**
    * Locks one article of this store `FOR UPDATE` and returns it; another
-   * store's article is a 404.
+   * store's article is a 404, an article of a deleted category (33) a 409:
+   * nobody changes it or puts it back on sale.
    */
   private async lockArticle(tx: Tx, storeId: string, articleId: string) {
     const rows = await tx.$queryRaw<{ id: string }[]>`
@@ -408,21 +507,26 @@ export class CatalogueService {
     if (rows.length === 0) {
       throw articleNotFound();
     }
-    return tx.article.findUniqueOrThrow({
+    const article = await tx.article.findUniqueOrThrow({
       where: { id: articleId },
       include: ARTICLE_INCLUDE,
     });
+    if (article.category.deletedAt !== null) {
+      throw categoryDeleted();
+    }
+    return article;
   }
 
   /**
    * Locks one category of this store `FOR UPDATE` and returns it; another
-   * store's category is a 404. A second rename waits, then reads the name the
+   * store's category, or a deleted one (33), is a 404. A second rename waits, then reads the name the
    * first one wrote, so each log row records what it really replaced (F-08).
    */
   private async lockCategory(tx: Tx, storeId: string, categoryId: string) {
     const rows = await tx.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "article_categories"
       WHERE "id" = ${categoryId}::uuid AND "storeId" = ${storeId}::uuid
+        AND "deletedAt" IS NULL
       FOR UPDATE`;
     if (rows.length === 0) {
       throw categoryNotFound();
@@ -430,13 +534,19 @@ export class CatalogueService {
     return tx.articleCategory.findUniqueOrThrow({ where: { id: rows[0].id } });
   }
 
-  /** A category must belong to this store: another store's is a 404. */
+  /**
+   * A category must belong to this store and not be deleted: anything else is
+   * a 404. Locked `FOR SHARE`, so an article cannot be created in or moved to
+   * a category while a deletion (33) holds it `FOR UPDATE`: the deletion's
+   * count stays true, and a waiting change then sees the category deleted.
+   */
   private async storeCategory(tx: Tx, storeId: string, categoryId: string) {
-    const category = await tx.articleCategory.findFirst({
-      where: { id: categoryId, storeId },
-      select: { id: true },
-    });
-    if (!category) {
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "article_categories"
+      WHERE "id" = ${categoryId}::uuid AND "storeId" = ${storeId}::uuid
+        AND "deletedAt" IS NULL
+      FOR SHARE`;
+    if (rows.length === 0) {
       throw categoryNotFound();
     }
   }

@@ -485,6 +485,12 @@ categories (Ciment, Fer et acier, ...). As a manager (Bearer session):
 
 1. Categories: `GET` / `POST /api/v1/stores/:storeId/article-categories`
    `{ "name": "Carrelage" }`, rename with `PATCH .../article-categories/:categoryId`.
+   Delete (33): `GET .../article-categories/:categoryId` gives `articleCount`,
+   shown to the manager; `DELETE .../article-categories/:categoryId`
+   `{ "articleCount": 4 }` confirms it (a different count: 409
+   `CATEGORY_CHANGED`, nothing deleted). The category is hidden and every one
+   of its articles becomes unavailable and frozen (409 `CATEGORY_DELETED` on a
+   change); orders, prices and goals stay; the name can be used again.
 2. Articles: `POST /api/v1/stores/:storeId/articles` `{ "name": "Ciment CPA 45",
    "categoryId": "<id>", "unit": "sac de 50 kg", "price": "5000" }`; list with
    `GET .../articles?categoryId=&available=true&q=ciment`; change the name,
@@ -493,8 +499,8 @@ categories (Ciment, Fer et acier, ...). As a manager (Bearer session):
    at once; `GET .../articles/:articleId/prices` is the history, newest first.
 
 Sellers read everything; only managers change it (never in a closed store).
-Names are unique per store, ignoring case. Nothing is deleted: an article no
-longer sold gets `available: false`.
+Names are unique per store, ignoring case. Nothing is erased: an article no
+longer sold gets `available: false`, a deleted category is only hidden.
 
 As the customer, savings show as material:
 
