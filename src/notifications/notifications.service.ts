@@ -425,12 +425,9 @@ export class NotificationsService {
   }
 
   /**
-   * The rows telling a user a manager reset their access (14a): in-app and SMS.
-   * Written after the reset cleared the push tokens, so a lost phone gets no push.
-   */
-  /**
    * The rows telling a store manager a platform admin reset their access
-   * (32): in-app, SMS and push, like the counter reset.
+   * (32): in-app and SMS, like the counter reset. Written after the reset
+   * cleared the push tokens, so no push goes out.
    */
   async recordAdminAccessReset(
     tx: Prisma.TransactionClient,
@@ -451,6 +448,10 @@ export class NotificationsService {
     );
   }
 
+  /**
+   * The rows telling a user a manager reset their access (14a): in-app and SMS.
+   * Written after the reset cleared the push tokens, so a lost phone gets no push.
+   */
   async recordAccessReset(
     tx: Prisma.TransactionClient,
     event: { userId: string; storeId: string; storeName: string },

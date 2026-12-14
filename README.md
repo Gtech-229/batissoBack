@@ -702,10 +702,11 @@ their phone number. A store manager cannot be reset this way.
 A **store manager** is reset by a platform admin from the admin web (32), with
 the `managers.access-reset` permission (only the super admin has it until a
 role is given it): `POST /api/v1/admin/stores/:id/managers/:userId/access-reset`
-with `{ "currentPassword": "...", "reason": "...", "clearSecurityQuestions": false }`.
-The admin's password is re-confirmed (a wrong one counts in the login lockout);
-the target must be an active manager of that store (`MANAGER_NOT_FOUND`
-otherwise). Same effect as above, everywhere; the manager is told by SMS, and
+with `{ "currentPassword": "...", "reason": "...", "clearSecurityQuestions": false }`
+(`reason`: 3 to 500 characters, trimmed, the same rule as the store status
+reasons). The admin's password is re-confirmed (a wrong one counts in the
+login lockout); the target must be an active manager of that store
+(`MANAGER_NOT_FOUND` otherwise). Same effect as above, everywhere; the manager is told by SMS, and
 the reset is recorded in `manager_access_resets` with the admin and the reason.
 
 A signed-in user changes their own PIN with `PUT /api/v1/me/pin`
