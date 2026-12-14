@@ -164,6 +164,7 @@ enum ActivityAction {
   ID_PHOTO_UPLOADED
   ARTICLE_CATEGORY_CREATED
   ARTICLE_CATEGORY_RENAMED
+  ARTICLE_CATEGORY_DELETED
   ARTICLE_CREATED
   ARTICLE_UPDATED
   ARTICLE_PRICE_CHANGED
@@ -656,13 +657,15 @@ model Project {
 
 /// A category of a store's catalogue ("Ciment"). Each store has its own list,
 /// created with the default set and extended by its managers. The name is
-/// unique per store ignoring case (an index on lower(name) in the migration).
-/// Never deleted.
+/// unique per store ignoring case among the categories not deleted (a partial
+/// index on lower(name) in the migrations). Never erased: a manager's deletion
+/// (33) sets deletedAt, hides the category and makes its articles unavailable.
 model ArticleCategory {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  storeId   String   @db.Uuid
-  name      String   @db.VarChar(60)
-  createdAt DateTime @default(now())
+  id        String    @id @default(uuid(7)) @db.Uuid
+  storeId   String    @db.Uuid
+  name      String    @db.VarChar(60)
+  createdAt DateTime  @default(now())
+  deletedAt DateTime?
 
   store    HardwareStore @relation(fields: [storeId], references: [id], onDelete: Restrict)
   articles Article[]

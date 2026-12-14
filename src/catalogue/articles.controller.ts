@@ -165,7 +165,7 @@ export class ArticlesController {
    * @param storeId the store
    * @param articleId the article
    * @body UpdateArticleDto (name?, categoryId?, unit?, available?)
-   * @returns 200 ArticleView; 400 nothing to update; 409 ARTICLE_EXISTS or STORE_CLOSED
+   * @returns 200 ArticleView; 400 nothing to update; 409 ARTICLE_EXISTS, CATEGORY_DELETED or STORE_CLOSED
    */
   @Patch(':articleId')
   @StoreRoles(['MANAGER'])
@@ -187,7 +187,7 @@ export class ArticlesController {
   })
   @ApiConflictResponse({
     description:
-      'Nom déjà utilisé (`ARTICLE_EXISTS`) ; quincaillerie fermée (`STORE_CLOSED`)',
+      'Nom déjà utilisé (`ARTICLE_EXISTS`) ; catégorie de l’article supprimée, l’article ne se modifie plus (`CATEGORY_DELETED`) ; quincaillerie fermée (`STORE_CLOSED`)',
     type: ErrorResponse,
   })
   updateArticle(
@@ -206,7 +206,7 @@ export class ArticlesController {
    * @param storeId the store
    * @param articleId the article
    * @body ChangePriceDto (price)
-   * @returns 201 ArticleView; 409 PRICE_UNCHANGED or STORE_CLOSED
+   * @returns 201 ArticleView; 409 PRICE_UNCHANGED, CATEGORY_DELETED or STORE_CLOSED
    */
   @Post(':articleId/prices')
   @StoreRoles(['MANAGER'])
@@ -231,7 +231,7 @@ export class ArticlesController {
   })
   @ApiConflictResponse({
     description:
-      'Même prix que le prix du jour (`PRICE_UNCHANGED`) ; quincaillerie fermée (`STORE_CLOSED`)',
+      'Même prix que le prix du jour (`PRICE_UNCHANGED`) ; catégorie de l’article supprimée (`CATEGORY_DELETED`) ; quincaillerie fermée (`STORE_CLOSED`)',
     type: ErrorResponse,
   })
   changePrice(

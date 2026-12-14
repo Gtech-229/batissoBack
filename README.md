@@ -485,6 +485,12 @@ categories (Ciment, Fer et acier, ...). As a manager (Bearer session):
 
 1. Categories: `GET` / `POST /api/v1/stores/:storeId/article-categories`
    `{ "name": "Carrelage" }`, rename with `PATCH .../article-categories/:categoryId`.
+   Delete (33): `GET .../article-categories/:categoryId` gives `articleCount`,
+   shown to the manager; `DELETE .../article-categories/:categoryId`
+   `{ "articleCount": 4 }` confirms it (a different count: 409
+   `CATEGORY_CHANGED`, nothing deleted). The category is hidden and every one
+   of its articles becomes unavailable and frozen (409 `CATEGORY_DELETED` on a
+   change); orders, prices and goals stay; the name can be used again.
 2. Articles: `POST /api/v1/stores/:storeId/articles` `{ "name": "Ciment CPA 45",
    "categoryId": "<id>", "unit": "sac de 50 kg", "price": "5000" }`; list with
    `GET .../articles?categoryId=&available=true&q=ciment`; change the name,
@@ -493,8 +499,8 @@ categories (Ciment, Fer et acier, ...). As a manager (Bearer session):
    at once; `GET .../articles/:articleId/prices` is the history, newest first.
 
 Sellers read everything; only managers change it (never in a closed store).
-Names are unique per store, ignoring case. Nothing is deleted: an article no
-longer sold gets `available: false`.
+Names are unique per store, ignoring case. Nothing is erased: an article no
+longer sold gets `available: false`, a deleted category is only hidden.
 
 As the customer, savings show as material:
 
@@ -702,10 +708,11 @@ their phone number. A store manager cannot be reset this way.
 A **store manager** is reset by a platform admin from the admin web (32), with
 the `managers.access-reset` permission (only the super admin has it until a
 role is given it): `POST /api/v1/admin/stores/:id/managers/:userId/access-reset`
-with `{ "currentPassword": "...", "reason": "...", "clearSecurityQuestions": false }`.
-The admin's password is re-confirmed (a wrong one counts in the login lockout);
-the target must be an active manager of that store (`MANAGER_NOT_FOUND`
-otherwise). Same effect as above, everywhere; the manager is told by SMS, and
+with `{ "currentPassword": "...", "reason": "...", "clearSecurityQuestions": false }`
+(`reason`: 3 to 500 characters, trimmed, the same rule as the store status
+reasons). The admin's password is re-confirmed (a wrong one counts in the
+login lockout); the target must be an active manager of that store
+(`MANAGER_NOT_FOUND` otherwise). Same effect as above, everywhere; the manager is told by SMS, and
 the reset is recorded in `manager_access_resets` with the admin and the reason.
 
 A signed-in user changes their own PIN with `PUT /api/v1/me/pin`

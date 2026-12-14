@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -30,8 +31,11 @@ import { StoreRoles } from '../store-access/decorators/store-roles.decorator.js'
 import { invalidCategoryId } from './catalogue.errors.js';
 import { CatalogueService } from './catalogue.service.js';
 import {
+  ArticleCategoryDetailView,
   ArticleCategoryView,
   CategoryNameDto,
+  DeleteCategoryDto,
+  DeletedCategoryView,
 } from './dto/article-category.js';
 
 const CategoryIdPipe = new ParseUUIDPipe({
@@ -165,6 +169,83 @@ export class ArticleCategoriesController {
     @Body() body: CategoryNameDto,
   ): Promise<ArticleCategoryView> {
     return this.catalogue.renameCategory(
+      store.storeId,
+      actor,
+      categoryId,
+      body,
+    );
+  }
+
+  /**
+   * @description One article category with its article count, shown before a deletion
+   * @route GET /api/v1/stores/:storeId/article-categories/:categoryId
+   * @access Store manager or seller (mobile session)
+   * @param storeId the store
+   * @param categoryId the category
+   * @returns 200 ArticleCategoryDetailView; 404 deleted or unknown category
+   */
+  @Get(':categoryId')
+  @StoreRoles(['MANAGER', 'SELLER'])
+  @ApiOperation({
+    summary: 'Une catégorie et son nombre d’articles',
+    description:
+      'Le nombre d’articles de la catégorie, en vente ou non. L’application le montre au gérant avant de supprimer la catégorie, puis l’envoie à la suppression comme confirmation.',
+  })
+  @ApiParam({ name: 'categoryId', description: 'Identifiant de la catégorie' })
+  @ApiOkResponse({ description: 'Catégorie', type: ArticleCategoryDetailView })
+  @ApiBadRequestResponse({
+    description: 'Identifiant de quincaillerie ou de catégorie invalide',
+    type: ErrorResponse,
+  })
+  category(
+    @CurrentStore() store: CurrentStoreContext,
+    @Param('categoryId', CategoryIdPipe) categoryId: string,
+  ): Promise<ArticleCategoryDetailView> {
+    return this.catalogue.category(store.storeId, categoryId);
+  }
+
+  /**
+   * @description Delete an article category after the manager confirmed its article count: the category is hidden and its articles become unavailable; nothing is erased
+   * @route DELETE /api/v1/stores/:storeId/article-categories/:categoryId
+   * @access Store manager (mobile session)
+   * @param storeId the store
+   * @param categoryId the category
+   * @body DeleteCategoryDto (articleCount)
+   * @returns 200 DeletedCategoryView; 409 CATEGORY_CHANGED or STORE_CLOSED
+   */
+  @Delete(':categoryId')
+  @StoreRoles(['MANAGER'])
+  @ApiOperation({
+    summary: 'Supprimer une catégorie',
+    description:
+      'Le gérant confirme le nombre d’articles qu’on lui a montré (`GET` de la catégorie). La catégorie disparaît du catalogue et tous ses articles deviennent indisponibles : plus aucune nouvelle commande ni aucun nouvel objectif ne peut les choisir, et ils ne peuvent plus être modifiés. Les commandes, l’historique des prix et les objectifs existants ne changent pas. Le nom pourra servir à une nouvelle catégorie. Impossible dans une quincaillerie fermée.',
+  })
+  @ApiParam({ name: 'categoryId', description: 'Identifiant de la catégorie' })
+  @ApiOkResponse({
+    description: 'Catégorie supprimée',
+    type: DeletedCategoryView,
+  })
+  @ApiBadRequestResponse({
+    description:
+      'Identifiant de quincaillerie ou de catégorie invalide ; nombre d’articles absent ou invalide (`details`)',
+    type: ErrorResponse,
+  })
+  @ApiForbiddenResponse({
+    description: 'Membre sans le rôle de gérant (`STORE_ROLE_REQUIRED`)',
+    type: ErrorResponse,
+  })
+  @ApiConflictResponse({
+    description:
+      'Le nombre d’articles a changé depuis la confirmation (`CATEGORY_CHANGED`, rien n’est supprimé) ; quincaillerie fermée (`STORE_CLOSED`)',
+    type: ErrorResponse,
+  })
+  deleteCategory(
+    @CurrentStore() store: CurrentStoreContext,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('categoryId', CategoryIdPipe) categoryId: string,
+    @Body() body: DeleteCategoryDto,
+  ): Promise<DeletedCategoryView> {
+    return this.catalogue.deleteCategory(
       store.storeId,
       actor,
       categoryId,

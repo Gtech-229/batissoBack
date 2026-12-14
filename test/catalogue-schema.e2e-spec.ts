@@ -62,6 +62,20 @@ describe('Catalogue schema (e2e)', () => {
     ).resolves.toMatchObject({ name: 'Ciment' });
   });
 
+  it('lets a new category use the name of a deleted one (33)', async () => {
+    await prisma.articleCategory.update({
+      where: { id: categoryId },
+      data: { deletedAt: new Date() },
+    });
+    await expect(
+      prisma.articleCategory.create({ data: { storeId, name: 'CIMENT' } }),
+    ).resolves.toMatchObject({ name: 'CIMENT', deletedAt: null });
+    // Two live categories still cannot share a name.
+    await expect(
+      prisma.articleCategory.create({ data: { storeId, name: 'ciment' } }),
+    ).rejects.toMatchObject({ code: 'P2002' });
+  });
+
   it('refuses an article name already used by the store, in another case', async () => {
     await createArticle();
 
