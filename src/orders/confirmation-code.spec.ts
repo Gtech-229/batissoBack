@@ -22,7 +22,7 @@ describe('confirmationCodeMessage', () => {
         storeName: 'Quincaillerie du Carrefour',
       }),
     ).toBe(
-      'Ikasso : code 048213 pour confirmer le bon B-00042 de 250 000 XOF chez Quincaillerie du Carrefour. Valable 10 minutes. Donnez-le au vendeur seulement pour confirmer cet achat.',
+      'Ikasso : code *048213* pour confirmer le bon B-00042 de 250 000 XOF chez Quincaillerie du Carrefour. Valable 10 minutes. Donnez-le au vendeur seulement pour confirmer cet achat.',
     );
   });
 
@@ -37,7 +37,7 @@ describe('confirmationCodeMessage', () => {
         owed: 100000n,
       }),
     ).toBe(
-      'Ikasso : code 048213 pour confirmer le bon B-00042 de 250 000 XOF chez Quincaillerie du Carrefour. Achat à crédit : environ 100 000 XOF à rembourser. Valable 10 minutes. Donnez-le au vendeur seulement pour confirmer cet achat.',
+      'Ikasso : code *048213* pour confirmer le bon B-00042 de 250 000 XOF chez Quincaillerie du Carrefour. Achat à crédit : environ 100 000 XOF à rembourser. Valable 10 minutes. Donnez-le au vendeur seulement pour confirmer cet achat.',
     );
   });
 });

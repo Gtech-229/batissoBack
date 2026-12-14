@@ -4,7 +4,11 @@ import type { NotificationsService } from '../notifications/notifications.servic
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { SmsSender } from '../sms/sms-sender.js';
 import type { SystemSettingsService } from '../system-settings/system-settings.service.js';
-import { maskPhone, MobileAuthService } from './mobile-auth.service.js';
+import {
+  codeMessage,
+  maskPhone,
+  MobileAuthService,
+} from './mobile-auth.service.js';
 import type { PinCheck } from './pin-check.service.js';
 import type { PinHasher } from './pin-hasher.js';
 
@@ -136,5 +140,13 @@ describe('MobileAuthService.recover: answers changed during the check', () => {
 describe('maskPhone', () => {
   it('keeps the prefix and the last two digits only', () => {
     expect(maskPhone('+22376000012')).toBe('+223******12');
+  });
+});
+
+describe('codeMessage', () => {
+  it('puts the code between asterisks, so WhatsApp shows it in bold', () => {
+    expect(codeMessage('482913')).toBe(
+      'Ikasso : votre code de connexion est *482913*. Il expire dans 10 minutes. Ne le partagez avec personne.',
+    );
   });
 });
