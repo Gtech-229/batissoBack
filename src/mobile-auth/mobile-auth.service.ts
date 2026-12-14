@@ -83,9 +83,12 @@ export function maskPhone(phone: string): string {
   );
 }
 
-/** The SMS a user receives. French, like every message users see. */
+/**
+ * The SMS a user receives. French, like every message users see. The code is
+ * between asterisks: WhatsApp shows it in bold.
+ */
 export function codeMessage(code: string): string {
-  return `Ikasso : votre code de connexion est ${code}. Il expire dans 10 minutes. Ne le partagez avec personne.`;
+  return `Ikasso : votre code de connexion est *${code}*. Il expire dans 10 minutes. Ne le partagez avec personne.`;
 }
 
 type CodeOutcome = { kind: 'invalid' } | { kind: 'verified'; token: string };

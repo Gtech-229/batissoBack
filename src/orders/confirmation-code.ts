@@ -37,5 +37,6 @@ export function confirmationCodeMessage(order: {
     order.owed != null && order.owed > 0n
       ? ` Achat à crédit : environ ${groupThousands(order.owed)} ${order.currencyCode} à rembourser.`
       : '';
-  return `Ikasso : code ${order.code} pour confirmer le bon ${order.reference} de ${groupThousands(order.total)} ${order.currencyCode} chez ${order.storeName}.${credit} Valable 10 minutes. Donnez-le au vendeur seulement pour confirmer cet achat.`;
+  // The code between asterisks: WhatsApp shows it in bold.
+  return `Ikasso : code *${order.code}* pour confirmer le bon ${order.reference} de ${groupThousands(order.total)} ${order.currencyCode} chez ${order.storeName}.${credit} Valable 10 minutes. Donnez-le au vendeur seulement pour confirmer cet achat.`;
 }
